@@ -1,4 +1,12 @@
-HALLOW NAS 1.0 - your NAS's health and the Hallow services on it
+HALLOW NAS 1.1 - your NAS's health and the Hallow services on it
+
+WHAT'S NEW IN 1.1
+- PHONE ACCESS: installs and updates the Hallow NAS agent on your NAS (a small container that Hallow NAS for Android talks to - same
+  SSH path, a dialog that lists every change, a health check and Roll back; your .env is never overwritten), gives you a one-time
+  pairing code for the phone app, lists the paired phones, and shows how to reach it from anywhere through your Cloudflare Tunnel.
+- DOCKER: every container on the NAS with its log, and start / stop / restart / image update / roll back - each asked first, never for
+  the protected ones. Container actions stay off on the agent until you turn them on in its .env (it is read-only by default).
+- The agent's alerts (a container stopped unexpectedly or unhealthy, a newer image) show on the Overview.
 
 WHAT'S NEW IN 1.0
 - First release: storage, drive health, CPU / memory / temperature / uptime and Docker containers at a glance; the Hallow services
@@ -29,6 +37,10 @@ WHAT IT DOES
 - PHONE APPS: copies the newest Hallow Places / Hallow Assist for Android update from your published folder on this PC to the NAS
   (the APK first, then latest.json), keeping only the newest APK there.
 - BACKUPS: when each Hallow backup on the NAS was last written and how big it is - nothing inside is read.
+- DOCKER (1.1): every container - state, health, image, log; start / stop / restart / image update / roll back through the agent,
+  each asked first. Protected containers (the agent itself, cloudflared and any you add) are never touched.
+- PHONE ACCESS (1.1): install / update the Hallow NAS agent, a pairing code for Hallow NAS for Android, the paired phones (Remove
+  asks first), the Cloudflare Tunnel steps. No passwords: each phone signs its requests with its own key.
 - TRAY (optional, off by default): checks every 15 minutes and tells you quietly about anything new - never during a game.
 
 SAFE BY DESIGN

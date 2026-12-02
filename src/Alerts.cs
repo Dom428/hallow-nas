@@ -51,10 +51,39 @@ namespace HallowNAS
                 if (b.Stale(s.BackupStaleDays, now)) l.Add(new Alert { Key = "backup:" + b.Def.Name, Kind = "backup", Notify = false, Text = b.Def.Name + " hasn't been written for " + (b.Newest.HasValue ? Fmt.Ago(b.Newest.Value, now) : "a while") + "." });
             return l;
         }
+        // 1.1: the Hallow NAS agent's alerts join these: containers (unhealthy / stopped unexpectedly) and image updates always; volumes,
+        // drives and Hallow services only when SSH gave no reading of its own (else they'd be told twice); backups only when no backup
+        // folder is set here
+        public static List<Alert> FromAgent(NasSettings s, AgentReading a, bool sshReached, List<Alert> have)
+        {
+            var l = new List<Alert>();
+            if (a == null || a.Status == null || a.Status.Alerts == null) return l;
+            bool ownBackups = s.Backups.Any(b => !string.IsNullOrWhiteSpace(b.Path));
+            foreach (var x in a.Status.Alerts)
+            {
+                if (x == null || string.IsNullOrEmpty(x.Id) || string.IsNullOrEmpty(x.Text)) continue;
+                string kind;
+                switch (x.Kind)
+                {
+                    case "container": kind = "container"; break;
+                    case "update": kind = "image"; break;
+                    case "volume": kind = sshReached ? null : "full"; break;
+                    case "drive": kind = sshReached ? null : "drive"; break;
+                    case "service": kind = sshReached ? null : "down"; break;
+                    case "backup": kind = ownBackups ? null : "backup"; break;
+                    default: kind = null; break;
+                }
+                if (kind == null || have.Any(h => h.Key == "agent:" + x.Id)) continue;
+                var parts = x.Id.Split(':');   // a Hallow service's container that Hallow NAS already says is down: told once
+                if (kind == "container" && parts.Length > 1 && s.Services.Any(sv => sv.Container == parts[1] && have.Any(h => h.Key == "down:" + sv.Key))) continue;
+                l.Add(new Alert { Key = "agent:" + x.Id, Kind = kind, Red = x.Level == "critical", Notify = kind != "backup", Text = x.Text });
+            }
+            return l;
+        }
         public static string DriveName(DriveInfo2 d) { return string.IsNullOrEmpty(d.Model) ? d.Device.Replace("/dev/", "") : d.Model + " (" + d.Device.Replace("/dev/", "") + ")"; }
         public static bool KindOn(NasSettings s, string kind)
         {
-            switch (kind) { case "drive": return s.AlertDrives; case "full": return s.AlertFull; case "down": return s.AlertDown; case "update": return s.AlertUpdates; }
+            switch (kind) { case "drive": return s.AlertDrives; case "full": return s.AlertFull; case "down": return s.AlertDown; case "update": case "image": return s.AlertUpdates; case "container": return s.AlertContainers; }
             return false;
         }
         // the tray text for alerts that weren't announced yet (null = nothing new). While a game runs nothing is said and nothing is

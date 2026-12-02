@@ -12,10 +12,16 @@ $src = Join-Path $PSScriptRoot 'src'
 $out = Join-Path $PSScriptRoot 'HallowNAS.exe'
 $refs = "$wpf\PresentationFramework.dll", "$wpf\PresentationCore.dll", "$wpf\WindowsBase.dll", "$fw\System.Xaml.dll",
     "$fw\System.Drawing.dll", "$fw\System.Runtime.Serialization.dll", "$fw\System.Core.dll", "$fw\Microsoft.CSharp.dll",
-    "$fw\System.IO.Compression.dll", "$fw\System.IO.Compression.FileSystem.dll", "$fw\System.Web.Extensions.dll", "$fw\System.Windows.Forms.dll"
+    "$fw\System.IO.Compression.dll", "$fw\System.IO.Compression.FileSystem.dll", "$fw\System.Web.Extensions.dll", "$fw\System.Windows.Forms.dll",
+    "$fw\System.Security.dll"
 # app.manifest: per-monitor DPI aware v2, runs as the user (asInvoker) - Hallow NAS never asks for admin
+# 1.1: the Hallow NAS agent (agent\ - its server, lib, Dockerfile, docker-compose.yml, .env.example; not its tests or local data)
+# goes inside the exe as resources "agent/<path>", so Phone access installs exactly this version on the NAS
+$agentDir = Join-Path $PSScriptRoot 'agent'
+$agentRes = @(Get-ChildItem $agentDir -Recurse -File -Force | Where-Object { $_.FullName.Substring($agentDir.Length + 1) -notmatch '^(test|data|config|node_modules)\\' } |
+    ForEach-Object { "/resource:$($_.FullName),agent/$($_.FullName.Substring($agentDir.Length + 1).Replace('\', '/'))" })
 $common = @('/nologo', '/optimize+', '/langversion:5', '/codepage:65001', "/win32icon:$src\hallow.ico", "/win32manifest:$src\app.manifest",
-    "/resource:$src\Theme.xaml,HallowNAS.Theme.xaml", "/resource:$src\hallow.ico,HallowNAS.hallow.ico") + ($refs | ForEach-Object { "/reference:$_" })
+    "/resource:$src\Theme.xaml,HallowNAS.Theme.xaml", "/resource:$src\hallow.ico,HallowNAS.hallow.ico") + $agentRes + ($refs | ForEach-Object { "/reference:$_" })
 $files = Get-ChildItem $src -Filter *.cs | ForEach-Object FullName
 & "$fw\csc.exe" @($common + @('/target:winexe', "/out:$out", '/main:HallowNAS.Program') + $files)
 if ($LASTEXITCODE -ne 0) { throw "Build failed" }

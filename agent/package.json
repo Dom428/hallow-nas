@@ -1,0 +1,13 @@
+{
+  "name": "hallow-nas-agent",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Hallow NAS agent: your NAS's health, its Docker containers and alerts for Hallow NAS for Android and the Hallow NAS PC app. Signed requests, no passwords. No dependencies.",
+  "type": "module",
+  "main": "server.js",
+  "engines": { "node": ">=20" },
+  "scripts": {
+    "start": "node server.js",
+    "test": "node --test --test-timeout=60000 test/auth.test.mjs test/host.test.mjs test/redact.test.mjs test/docker.test.mjs test/server.test.mjs"
+  }
+}

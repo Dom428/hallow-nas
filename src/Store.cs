@@ -66,10 +66,23 @@ namespace HallowNAS
         public List<ServiceDef> Services = new List<ServiceDef>();
         public List<BackupDef> Backups = new List<BackupDef>();
         public string LastUpdateCheck, LastCrashShown, LastAlertKeys;
+        // 1.1: the Hallow NAS agent (Phone access, Docker): its folder on the NAS, its port, the admin token only this PC holds
+        // (encrypted for this Windows account with DPAPI - never the token itself in this file), its public address (shown only)
+        public bool AgentEnabled = true;
+        public string AgentDir = Agent.DefaultDir;
+        public int AgentPort = Agent.Port;
+        public string AgentKey = "";
+        public string AgentPublicUrl = "";
+        public bool AlertContainers = true;
 
         public bool SshReady { get { return !string.IsNullOrWhiteSpace(Host) && !string.IsNullOrWhiteSpace(User) && !string.IsNullOrWhiteSpace(KeyFile); } }
         public bool SmbReady { get { return !string.IsNullOrWhiteSpace(SmbPath); } }
         public bool Configured { get { return SshReady || SmbReady; } }
+        // the agent as a service (its folder, container, port and /healthz) - not in Services, so the Services page stays the Hallow services
+        public ServiceDef AgentService()
+        {
+            return new ServiceDef { Key = Agent.Key, Name = "Hallow NAS agent", Repo = "", Container = Agent.Container, NasDir = (AgentDir ?? "").Trim().TrimEnd('/'), Port = AgentPort, Enabled = AgentEnabled, VersionFile = "" };
+        }
 
         public static List<ServiceDef> DefaultServices()
         {
@@ -128,6 +141,8 @@ namespace HallowNAS
             if (s.BackupStaleDays < 1) s.BackupStaleDays = 8;
             if (s.Host == null) s.Host = ""; if (s.User == null) s.User = ""; if (s.KeyFile == null) s.KeyFile = ""; if (s.SmbPath == null) s.SmbPath = "";
             if (string.IsNullOrWhiteSpace(s.NasName)) s.NasName = "My NAS";
+            if (s.AgentDir == null) s.AgentDir = Agent.DefaultDir; if (s.AgentPort <= 0 || s.AgentPort > 65535) s.AgentPort = Agent.Port;
+            if (s.AgentKey == null) s.AgentKey = ""; if (s.AgentPublicUrl == null) s.AgentPublicUrl = "";
             return s;
         }
         public void Save()

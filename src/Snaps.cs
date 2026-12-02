@@ -1,5 +1,6 @@
 // Hallow NAS - "--snap <folder>": every screen drawn to PNGs in dark and light, at 1100 and 760 px wide (760 = the narrowest window),
 // from a made-up NAS (Demo.cs - in-process stand-ins: nothing is started, nothing is sent, nothing is saved, no pipe).
+// 1.1: Phone access and Docker (agent installed / not / behind, read-only / actions on) and their dialogs.
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -76,6 +77,32 @@ namespace HallowNAS
                     // backups and settings
                     Make(DemoCase.DriveWarning, out c, out w); w.Go("backups"); Save(w, dir, "backups-" + tag, wide, h); Done(w);
                     Make(DemoCase.Healthy, out c, out w); w.Go("settings"); Save(w, dir, "settings-" + tag, wide, h); Save(w, dir, "settings-full-" + tag, wide, 0); Done(w);
+                    // 1.1: Phone access - the agent running (a pairing code, two phones), not installed, behind; the install dialog and job
+                    MakeAgent(DemoCase.Healthy, true, true, Agent.Version, out c, out w); c.GetPairCode(); w.Go("phone");
+                    Save(w, dir, "phone-" + tag, wide, h); Save(w, dir, "phone-full-" + tag, wide, 0);
+                    Ask.SnapOver(w, new AskSpec { Title = "Remove Pixel 9?", Text = "Pixel 9 can't reach the agent any more - at once, from anywhere. Pairing it again needs a new code from here.", Go = "Remove", Stay = "Not now", Tone = AskTone.Careful });
+                    Save(w, dir, "dialog-remove-phone-" + tag, wide, h); Done(w);
+                    MakeAgent(DemoCase.Healthy, false, true, Agent.Version, out c, out w); w.Go("phone"); Save(w, dir, "phone-not-installed-" + tag, wide, h);
+                    var ap = new UpdatePlan { Def = c.S.AgentService(), Release = new ReleaseInfo { Tag = "agent " + Agent.Version, Service = Parse.Ver(Agent.Version) }, Stamp = "20261201-140512", IsAgent = true, Fresh = true, NewToken = "x",
+                        Names = new List<string> { ".env.example", "Dockerfile", "config", "docker-compose.yml", "lib", "package.json", "server.js" } };
+                    ap.Add = new List<string>(ap.Names);
+                    Ask.SnapOver(w, new AskSpec { Title = "Install the Hallow NAS agent on the NAS?", Text = Agent.PlanText(ap), Go = "Install", Stay = "Not now", Tone = AskTone.Careful });
+                    Save(w, dir, "dialog-agent-install-" + tag, wide, h); Done(w);
+                    MakeAgent(DemoCase.Healthy, true, true, "0.9", out c, out w); w.Go("phone"); Save(w, dir, "phone-update-" + tag, wide, h); Done(w);
+                    MakeAgent(DemoCase.Healthy, false, true, Agent.Version, out c, out w);
+                    j = Job("agent", "Installing the Hallow NAS agent " + Agent.Version, new[] { "done:Unpack the Hallow NAS agent 1.0 that comes with Hallow NAS:.env.example, Dockerfile, docker-compose.yml, lib, package.json, server.js", "done:Read the agent's folder on the NAS:the folder isn't there yet - it will be made",
+                        "done:Copy the new files to the NAS (.hallow-nas/incoming-20261201-140512):7 items copied", "done:Keep the current version as a backup and put the new one in place:in place (a first install - nothing to keep)", "done:Rebuild and restart it (docker compose up -d --build):the container was rebuilt", "done:Check that it answers with 1.0:answers with 1.0" });
+                    j.ServiceKey = Agent.Key; j.Running = false; j.Done = true; j.Summary = "The Hallow NAS agent 1.0 is running. Phone access gives you a pairing code.";
+                    c.Job = j; w.Go("progress"); Save(w, dir, "progress-agent-" + tag, wide, h); Done(w);
+                    // 1.1: Docker - through the agent (with a log open), read-only, without the agent; the action dialogs
+                    MakeAgent(DemoCase.DriveWarning, true, true, Agent.Version, out c, out w); c.ContainerLogs("media-server"); w.Go("docker");
+                    Save(w, dir, "docker-" + tag, wide, h); Save(w, dir, "docker-full-" + tag, wide, 0);
+                    var media = c.AgentContainers().First(x => x.Name == "media-server");
+                    Ask.SnapOver(w, Controller.ActionAsk(media, "stop")); Save(w, dir, "dialog-container-stop-" + tag, wide, h);
+                    Ask.SnapOver(w, Controller.ActionAsk(media, "update")); Save(w, dir, "dialog-container-update-" + tag, wide, h); Done(w);
+                    MakeAgent(DemoCase.Healthy, true, false, Agent.Version, out c, out w); w.Go("docker"); Save(w, dir, "docker-readonly-" + tag, wide, h); Done(w);
+                    MakeAgent(DemoCase.Healthy, false, true, Agent.Version, out c, out w); w.Go("docker"); Save(w, dir, "docker-no-agent-" + tag, wide, h); Done(w);
+                    MakeAgent(DemoCase.ServiceDown, true, true, Agent.Version, out c, out w); w.Go("dashboard"); Save(w, dir, "dashboard-agent-alerts-" + tag, wide, h); Done(w);
                     // drive health not readable (no sudo without a password)
                     Make(DemoCase.Healthy, out c, out w); c.R.DriveNote = Controller.DriveNote("sudo"); c.R.Drives.Clear(); c.R.DrivesKnown = false; w.Go("dashboard");
                     Save(w, dir, "dashboard-no-smart-" + tag, wide, h); Done(w);
@@ -96,5 +123,11 @@ namespace HallowNAS
             w = new MainWindow(c); c.Win = w;
         }
         static void Done(MainWindow w) { w.ClosingForQuit = true; w.Close(); }
+        static void MakeAgent(DemoCase dc, bool installed, bool actions, string version, out Controller c, out MainWindow w)
+        {
+            c = Demo.Make(dc, installed, actions, version);
+            c.Apply(c.Read(true));
+            w = new MainWindow(c); c.Win = w;
+        }
     }
 }

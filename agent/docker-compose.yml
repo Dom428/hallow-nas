@@ -1,0 +1,59 @@
+# Hallow NAS agent on your NAS (the Hallow NAS PC app installs and updates it for you: Phone access > Install the agent).
+#
+#   docker compose up -d --build
+#   docker logs hallow-nas-agent        <- a one-time pairing code for Hallow NAS for Android is here (10 minutes)
+#
+# Then http://<NAS>:8095/healthz should answer {"ok":true,...}. Publish it through your Cloudflare Tunnel as nas.<your domain>.
+# Your settings go in a file called .env next to this one (see .env.example; the PC app never overwrites it).
+services:
+  hallow-nas-agent:
+    build: .
+    image: hallow-nas-agent:local
+    container_name: hallow-nas-agent
+    restart: unless-stopped
+    ports:
+      - "8095:8095"
+    environment:
+      # Container start / stop / restart / update from the phone and the PC app. OFF by default (read-only): to turn it on, set
+      # ALLOW_ACTIONS=true in .env AND remove ":ro" from the docker.sock line below, then "docker compose up -d".
+      ALLOW_ACTIONS: "${ALLOW_ACTIONS:-false}"
+      # Never stopped, restarted or updated from here (the agent itself always). Comma-separated container names.
+      PROTECTED: "${PROTECTED:-cloudflared}"
+      # Image updates only for compose-managed containers whose compose file is inside these folders.
+      COMPOSE_DIRS: "${COMPOSE_DIRS:-/volume1/docker}"
+      # Volumes shown: name=a folder inside this container on that volume (/data is on the volume this folder is on).
+      VOLUMES: "${VOLUMES:-volume1=/data}"
+      # Backup folders (metadata only): kind=/backups/<folder>[:days], mounted below. Empty = none.
+      BACKUPS: "${BACKUPS:-}"
+      # The Hallow services' health pages, as seen from this container.
+      SERVICES: "${SERVICES:-places=http://host.docker.internal:8091,assist=http://host.docker.internal:8090}"
+      # Behind a Cloudflare Tunnel: count rate limits per real visitor (CF-Connecting-IP), trusted only from Docker networks.
+      TRUST_PROXY: "${TRUST_PROXY:-cloudflare}"
+      # GITHUB_CHECK: "false"       # don't ask GitHub for the Hallow services' latest versions
+      # UPDATE_CHECK_HOURS: "12"    # how often image updates are looked for (0 = only when asked)
+      # LOG: "off"                  # no log lines (except the pairing code)
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    volumes:
+      # Read-only for listing. NOTE: ":ro" doesn't stop Docker API calls by itself - the agent refuses every change unless
+      # ALLOW_ACTIONS=true. Remove ":ro" only together with ALLOW_ACTIONS=true.
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - /proc:/host/proc:ro
+      - /sys:/host/sys:ro
+      - ./data:/data
+      - ./config:/config:ro
+      # Optional: drive health from smartctl JSON files a host task writes (README: Drive health)
+      # - ./smart:/host/smart:ro
+      # Optional: backup folders (see BACKUPS above)
+      # - /volume1/backup/Hallow Keys:/backups/keys:ro
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    deploy:
+      resources:
+        limits:
+          memory: 128M
+          cpus: "0.5"

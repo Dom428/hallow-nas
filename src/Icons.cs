@@ -21,6 +21,10 @@ namespace HallowNAS
             { "Check now", "arrows-rotate" }, { "Checking...", "spinner" }, { "Connect", "plug" }, { "Browse...", "folder-open" }, { "Choose folder...", "folder-open" },
             { "Crash reports", "folder-open" }, { "Not now", "xmark" }, { "Show log", "file-lines" }, { "Hide log", "file-lines" }, { "Trust this NAS", "shield-halved" },
             { "Back to services", "chevron-right" }, { "Done", "check" }, { "Forget the fingerprint", "xmark" }, { "Install now", "download" }, { "Find it", "server" }, { "Open Services", "chevron-right" }, { "Open Backups", "chevron-right" }, { "Open settings", "chevron-right" },
+            { "Open Docker", "chevron-right" }, { "Open Phone access", "chevron-right" }, { "Back to Phone access", "chevron-right" }, { "Logs", "file-lines" }, { "Hide logs", "file-lines" },
+            { "More", "ellipsis" }, { "Remove", "trash-can" }, { "Get a pairing code", "mobile-screen" }, { "New code", "arrows-rotate" }, { "Getting a code...", "spinner" },
+            { "Install the agent", "download" }, { "Install", "download" }, { "Make a new admin key", "key" }, { "Save", "check" }, { "Check images", "arrows-rotate" }, { "Checking images...", "spinner" },
+            { "Start", "play" }, { "Stop it", "circle-stop" }, { "Restart", "arrows-rotate" },
         };
         static readonly string[][] Prefixes = { new[] { "Update", "download" }, new[] { "Roll back", "rotate-left" }, new[] { "Open ", "arrow-up-right-from-square" } };
         public static string ForLabel(string label)

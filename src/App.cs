@@ -6,6 +6,9 @@
 //   HallowNAS.exe --tray             tray mode for this run: no window at start, a read-only check every few minutes and one quiet
 //                                    notification for each new thing that needs a look (never during a game)
 //   HallowNAS.exe --cmd <line>       a family-pipe command (ping / status / open / check / menu / invoke / quit)
+// 1.1: Phone access (installs / updates the Hallow NAS agent on the NAS over the same SSH path, pairing codes, paired phones,
+// Cloudflare Tunnel steps) and Docker (every container: start / stop / restart / logs / image update and roll back, through the
+// agent, each asked first; a protected list) - Agent.cs. The agent's alerts join the Overview's.
 //   HallowNAS.exe --snap <folder>    PNGs of every screen, dark and light, from a made-up NAS (nothing is started, nothing is sent)
 // It talks to the NAS only with Windows' own OpenSSH client and an SSH key (never a password), checks every remote command against an
 // allow-list first, and changes something on the NAS only after a click and a dialog that lists exactly what will change.
@@ -26,14 +29,14 @@ using System.Windows.Threading;
 [assembly: AssemblyProduct("Hallow NAS")]
 [assembly: AssemblyCompany("Hallow")]
 [assembly: AssemblyDescription("Your NAS's health and the Hallow services on it")]
-[assembly: AssemblyVersion("1.0.0.0")]
-[assembly: AssemblyFileVersion("1.0.0.0")]
+[assembly: AssemblyVersion("1.1.0.0")]
+[assembly: AssemblyFileVersion("1.1.0.0")]
 
 namespace HallowNAS
 {
     public static class Program
     {
-        public const string Version = "1.0";
+        public const string Version = "1.1";
         static readonly string[] Known = { "--cmd", "--snap", "--tray" };
         [STAThread]
         public static int Main(string[] args)
@@ -114,6 +117,7 @@ namespace HallowNAS
         public Probe Probe; public bool Reached; public string Connection; public SshTrouble Trouble;
         public List<DriveInfo2> Drives = new List<DriveInfo2>(); public string DriveNote; public bool DrivesKnown;
         public VolumeInfo Share; public List<ServiceState> Services = new List<ServiceState>(); public List<BackupState> Backups = new List<BackupState>();
+        public AgentReading Agent;   // 1.1: the Hallow NAS agent (null = not used)
     }
 
     public class Controller
@@ -218,8 +222,35 @@ namespace HallowNAS
                 r.Services.Add(st);
             }
             foreach (var b in S.Backups) r.Backups.Add(string.IsNullOrWhiteSpace(b.Path) ? new BackupState { Def = b } : ScanBackup(b));
+            r.Agent = ReadAgent();
             return r;
         }
+        // ================================================================ 1.1: the Hallow NAS agent (Agent.cs)
+        public string TokenOverride;   // --snap: a made-up admin key (the real one is never read there)
+        public string AgentToken { get { return TokenOverride ?? Agent.Unprotect(S.AgentKey); } }
+        public AgentClient Client() { return new AgentClient(Http, Agent.Url(S), AgentToken); }
+        // its /healthz on the home network, then (with the admin key this PC holds) its status, the paired phones and the protected list
+        public AgentReading ReadAgent()
+        {
+            if (!S.AgentEnabled || string.IsNullOrWhiteSpace(S.Host)) return null;
+            var a = new AgentReading();
+            var h = Health.Check(Http, Health.LocalUrl(S, S.AgentService()));
+            a.Reachable = h != null && h.Ok; a.Version = h == null ? null : h.Version; a.Error = h == null ? null : h.Error;
+            var tok = AgentToken; a.HasKey = !string.IsNullOrEmpty(tok);
+            if (!a.Reachable) return a;
+            if (!a.HasKey) { a.KeyProblem = "This PC has no admin key for the agent yet. Make a new admin key writes one to the NAS (over SSH) and keeps it here."; return a; }
+            var cl = new AgentClient(Http, Agent.Url(S), tok); int st; string err;
+            a.Status = cl.Call<AgentStatus>("GET", "/api/status", null, out st, out err);
+            if (a.Status == null) { a.KeyProblem = st == 401 ? "The agent doesn't accept this PC's admin key (it was made on another PC, or the agent's config folder changed). Make a new admin key fixes it." : err; return a; }
+            a.KeyOk = true;
+            var dv = cl.Call<AgentDevices>("GET", "/api/devices", null, out st, out err);
+            if (dv != null && dv.Devices != null) a.Devices = dv.Devices.ToList();
+            a.Protected = cl.Call<AgentProtected>("GET", "/api/protected", null, out st, out err);
+            return a;
+        }
+        public List<AgentContainer> AgentContainers() { return R.Agent != null && R.Agent.Status != null && R.Agent.Status.Containers != null ? R.Agent.Status.Containers.ToList() : new List<AgentContainer>(); }
+        public bool AgentReady { get { return R.Agent != null && R.Agent.KeyOk && R.Agent.Status != null; } }
+        public ServiceDef Def(string key) { return key == Agent.Key ? S.AgentService() : S.Service(key); }
         void ReadDrives(Reading r)
         {
             var scan = Ssh.Exec(Allow.SmartScan(S.SmartSudo), 30000);
@@ -264,6 +295,7 @@ namespace HallowNAS
             R = r; Checking = false; LastCheck = Now();
             AlertsNow = Alerts.From(S, r.Probe, r.Drives, r.Services, r.Backups, Now());
             if (r.Share != null && r.Share.Percent >= S.FullPercent) AlertsNow.Insert(0, new Alert { Key = "full:share", Kind = "full", Text = "The shared folder's volume is " + Math.Floor(r.Share.Percent) + "% full (" + Fmt.Size(r.Share.FreeKb * 1024) + " free)." });
+            AlertsNow.AddRange(Alerts.FromAgent(S, r.Agent, r.Reached, AlertsNow));   // 1.1: the agent's alerts (containers, image updates, ...)
             Announce();
             Fire();
         }
@@ -329,7 +361,7 @@ namespace HallowNAS
         }
         public void ShowLogs(string key)
         {
-            var d = S.Service(key); if (d == null) return;
+            var d = Def(key); if (d == null) return;
             if (LogsShown.ContainsKey(key)) { LogsShown.Remove(key); Fire(); return; }
             Background(() =>
             {
@@ -380,7 +412,7 @@ namespace HallowNAS
         public string StartRollback(string key)
         {
             if (Busy) return "Something is already running.";
-            var rec = RollbackFor(key); var d = S.Service(key); if (rec == null || d == null) return "There's nothing to roll back.";
+            var rec = RollbackFor(key); var d = Def(key); if (rec == null || d == null) return "There's nothing to roll back.";
             var j = NewJob("rollback", "Rolling " + d.Name + " back to " + rec.From, key);
             Background(() =>
             {
@@ -419,6 +451,137 @@ namespace HallowNAS
                 });
             }, "prepare phone");
             return null;
+        }
+
+        // ================================================================ 1.1: the agent - install / update (the SSH job), pairing, phones, containers
+        public string StartAgent(bool newKey)
+        {
+            if (Busy) return "Something is already running.";
+            if (!S.SshReady || !Ssh.Trusted) return "Installing the agent needs SSH (Settings > Connection).";
+            var d = S.AgentService(); var a = R.Agent; var from = a != null && a.Reachable ? Parse.Ver(a.Version) : null;
+            var title = newKey ? "Making a new admin key for the agent" : (from != null ? "Updating" : "Installing") + " the Hallow NAS agent " + Agent.Version;
+            var j = NewJob("agent", title, Agent.Key);
+            Background(() =>
+            {
+                var plan = Agent.Prepare(j, Ssh, d, from, AgentToken, newKey);
+                OnUi(() =>
+                {
+                    if (plan.Error != null) { Finish(j, "Nothing was changed on the NAS."); return; }
+                    var install = plan.Fresh || from == null && plan.Replace.Count == 0;
+                    if (!Ask.Confirm(Win, newKey ? "Make a new admin key for the agent?" : install ? "Install the Hallow NAS agent on the NAS?" : "Update the Hallow NAS agent?", Agent.PlanText(plan), install ? "Install" : "Update now", "Not now", AskTone.Careful))
+                    { j.Cancelled = true; Finish(j, "Nothing was changed on the NAS."); return; }
+                    if (plan.NewToken != null) { S.AgentKey = Agent.Protect(plan.NewToken); S.Save(); }
+                    Background(() =>
+                    {
+                        var ok = Jobs.RunUpdate(j, Ssh, Http, Log, plan);
+                        OnUi(() => Finish(j, ok ? "The Hallow NAS agent " + Agent.Version + " is running. Phone access gives you a pairing code." : "The agent didn't " + (install ? "start" : "update") + " cleanly" + (j.CanRollBack ? " - Roll back puts the previous version back." : " - its log is below.")));
+                    }, "agent");
+                });
+            }, "prepare agent");
+            return null;
+        }
+        public PairingView Pairing; public bool PairingBusy;
+        // a one-time pairing code: from the agent (admin key), else the newest one in its log (over SSH)
+        public void GetPairCode()
+        {
+            if (PairingBusy) return;
+            PairingBusy = true; Fire();
+            Background(() =>
+            {
+                PairingView v = null; var cl = Client();
+                if (cl.Ready && R.Agent != null && R.Agent.Reachable)
+                {
+                    int st; string err; var pc = cl.Call<AgentPairCode>("POST", "/api/pair-code", null, out st, out err);
+                    DateTime until;
+                    if (pc != null && DateTime.TryParse(pc.ExpiresAt, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AdjustToUniversal | System.Globalization.DateTimeStyles.AssumeUniversal, out until)) v = new PairingView { Code = pc.Code, Expires = until };
+                    else v = new PairingView { Error = err ?? "The agent didn't give a code." };
+                }
+                if ((v == null || v.Error != null) && S.SshReady && Ssh.Trusted)
+                {
+                    var r = Ssh.Exec(Allow.Logs(Agent.Container, 200, S.DockerSudo), 60000);
+                    if (r.Ok) { var lv = Agent.CodeFromLog(r.All, DateTime.UtcNow); if (lv.Code != null || v == null) v = lv; }
+                    else if (v == null) v = new PairingView { Error = Jobs.Why(r, Ssh) };
+                }
+                if (v == null) v = new PairingView { Error = "Hallow NAS can't reach the agent. Install it first (above), or set up SSH." };
+                OnUi(() => { Pairing = v; PairingBusy = false; Fire(); });
+            }, "pairing code");
+        }
+        public void RemovePhone(string id, string name)
+        {
+            if (!Ask.Confirm(Win, "Remove " + name + "?", name + " can't reach the agent any more - at once, from anywhere. Pairing it again needs a new code from here.", "Remove", "Not now", AskTone.Careful)) return;
+            Background(() =>
+            {
+                int st; string err; var rep = Client().Call<AgentReply>("DELETE", "/api/devices/" + Uri.EscapeDataString(id), null, out st, out err);
+                OnUi(() => { Say(rep != null ? name + " was removed." : "Not removed: " + err); Refresh(false); });
+            }, "remove phone");
+        }
+        public readonly HashSet<string> ContainersBusy = new HashSet<string>(); public bool ImagesChecking;
+        public static AskSpec ActionAsk(AgentContainer c, string action)
+        {
+            var n = c.Name;
+            switch (action)
+            {
+                case "start": return new AskSpec { Title = "Start " + n + "?", Text = n + " starts again with its own settings (docker start).", Go = "Start", Stay = "Not now", Tone = AskTone.Careful };
+                case "stop": return new AskSpec { Title = "Stop " + n + "?", Text = n + " stops and stays stopped until you start it again - here, from a phone or in UGOS. Anything that uses it stops working until then.", Go = "Stop it", Stay = "Not now", Tone = AskTone.Danger };
+                case "restart": return new AskSpec { Title = "Restart " + n + "?", Text = n + " stops and starts again (docker restart). Anything that uses it is cut off for a moment.", Go = "Restart", Stay = "Not now", Tone = AskTone.Careful };
+                case "update": return new AskSpec { Title = "Update " + n + "'s image?", Text = "The agent pulls the newest " + c.Image + " and recreates " + n + " with the same settings (the ports, volumes and environment from its compose file).\n\n•  The current image is kept for Roll back\n•  " + n + " is offline for a moment\n•  If the new one doesn't start, the old one comes back by itself", Go = "Update now", Stay = "Not now", Tone = AskTone.Careful };
+                case "rollback": return new AskSpec { Title = "Roll " + n + " back?", Text = "The agent puts back the image " + n + " ran before its last update and recreates it with the same settings. " + n + " is offline for a moment.", Go = "Roll back", Stay = "Not now", Tone = AskTone.Careful };
+            }
+            return null;
+        }
+        // each action asks first, in the app's own dialog (check-update only reads, so it doesn't)
+        public void ContainerAction(string name, string action)
+        {
+            var c = AgentContainers().FirstOrDefault(x => x.Name == name); if (c == null || ContainersBusy.Contains(name)) return;
+            if (action != "check-update") { var ask = ActionAsk(c, action); if (ask == null || !Ask.Show(Win, ask)) return; }
+            ContainersBusy.Add(name); Fire();
+            Background(() =>
+            {
+                int st; string err; var rep = Client().Call<AgentReply>("POST", "/api/containers/" + Uri.EscapeDataString(name) + "/" + action, null, out st, out err);
+                OnUi(() =>
+                {
+                    ContainersBusy.Remove(name);
+                    string msg;
+                    if (rep == null) msg = name + ": " + err;
+                    else if (action == "check-update") msg = rep.UpdateAvailable == true ? "A newer " + c.Image + " is available for " + name + "." : rep.UpdateAvailable == false ? name + " runs the newest " + c.Image + "." : name + ": " + (rep.Reason ?? "the registry couldn't be asked.");
+                    else if (action == "update") msg = rep.Updated == false ? name + " already runs the newest image." : name + " runs the new image. Roll back puts the previous one back.";
+                    else msg = name + (action == "start" ? " was started." : action == "stop" ? " was stopped." : action == "restart" ? " was restarted." : " was rolled back.");
+                    Say(msg); Refresh(false);
+                });
+            }, "container");
+        }
+        // looks for newer images of every container that has a registry (read only)
+        public void CheckImages()
+        {
+            if (ImagesChecking || !AgentReady) return;
+            var names = AgentContainers().Where(x => !x.Hallow).Select(x => x.Name).ToList();
+            ImagesChecking = true; Say("Looking for newer images of " + Fmt.Count(names.Count, "container") + "...");
+            Background(() =>
+            {
+                int found = 0; var cl = Client();
+                foreach (var n in names) { int st; string err; var rep = cl.Call<AgentReply>("POST", "/api/containers/" + Uri.EscapeDataString(n) + "/check-update", null, out st, out err); if (rep != null && rep.UpdateAvailable == true) found++; }
+                OnUi(() => { ImagesChecking = false; Say(found == 0 ? "No newer images." : Fmt.Count(found, "newer image") + " - Update is in that container's ⋯ menu."); Refresh(false); });
+            }, "check images");
+        }
+        public void ContainerLogs(string name)
+        {
+            var key = "c:" + name;
+            if (LogsShown.ContainsKey(key)) { LogsShown.Remove(key); Fire(); return; }
+            Background(() =>
+            {
+                int st; var text = Client().Raw("GET", "/api/containers/" + Uri.EscapeDataString(name) + "/logs?tail=200", null, out st);
+                OnUi(() => { LogsShown[key] = st == 200 ? Jobs.Tail(text, 200) : "The agent didn't give the log (" + (st <= 0 ? "no answer" : "it answered " + st) + ")."; Fire(); });
+            }, "container logs");
+        }
+        public static List<string> ParseNames(string text) { return (text ?? "").Split(new[] { ',', ';', ' ', '\n', '\r', '\t' }, StringSplitOptions.RemoveEmptyEntries).Select(x => x.Trim()).Where(x => System.Text.RegularExpressions.Regex.IsMatch(x, @"^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,127}$")).Distinct().ToList(); }
+        public void SaveProtected(string text)
+        {
+            var names = ParseNames(text);
+            Background(() =>
+            {
+                int st; string err; var rep = Client().Call<AgentProtected>("PUT", "/api/protected", Family.Json(new Dictionary<string, object> { { "names", names } }), out st, out err);
+                OnUi(() => { Say(rep != null ? "Protected: " + string.Join(", ", rep.All ?? new string[0]) + "." : "Not saved: " + err); Refresh(false); });
+            }, "protected");
         }
 
         // ================================================================ look
@@ -461,7 +624,7 @@ namespace HallowNAS
         public string Open(string page)
         {
             var p = string.IsNullOrEmpty(page) ? "dashboard" : page;
-            if (p != "dashboard" && p != "services" && p != "backups" && p != "settings" && p != "progress") return "unknown page";
+            if (p != "dashboard" && p != "services" && p != "backups" && p != "settings" && p != "progress" && p != "docker" && p != "phone") return "unknown page";
             if (Win == null) return "no window";
             if (p == "progress" && Job == null) p = "services";
             Win.Go(p); Win.Bring(); return null;
@@ -469,7 +632,7 @@ namespace HallowNAS
         public List<object> MenuItems()
         {
             Func<string, string, Dictionary<string, object>> it = (id, label) => new Dictionary<string, object> { { "id", id }, { "label", label } };
-            var items = new List<object> { it("dashboard", "Overview" + (AlertsNow.Count > 0 ? " (" + AlertsNow.Count + ")" : "")), it("services", "Services"), it("backups", "Backups") };
+            var items = new List<object> { it("dashboard", "Overview" + (AlertsNow.Count > 0 ? " (" + AlertsNow.Count + ")" : "")), it("services", "Services"), it("docker", "Docker"), it("phone", "Phone access"), it("backups", "Backups") };
             if (Job != null) items.Add(it("progress", Busy ? "Updating..." : "Last job"));
             items.Add(new Dictionary<string, object> { { "id", "-" } });
             items.Add(it("check", "Check now")); items.Add(it("settings", "Settings"));
@@ -479,7 +642,7 @@ namespace HallowNAS
         {
             switch (id)
             {
-                case "dashboard": case "services": case "backups": case "settings": case "progress": return Open(id);
+                case "dashboard": case "services": case "backups": case "settings": case "progress": case "docker": case "phone": return Open(id);
                 case "check": return CheckCmd();
             }
             return "unknown item";
@@ -503,6 +666,8 @@ namespace HallowNAS
                 { "phoneAppUpdates", sv.Count(x => x.Phone != null && x.Phone.Newer) },
                 { "backups", r.Backups.Count(b => b.Set) }, { "backupsStale", r.Backups.Count(b => b.Stale(S.BackupStaleDays, Now())) },
                 { "alerts", AlertsNow.Count }, { "updating", Busy }, { "job", Job == null ? null : Job.Kind }, { "lastJobOk", Job == null || Job.Running || Job.Cancelled ? null : (object)!Job.Failed },
+                { "agent", r.Agent != null && r.Agent.Reachable }, { "agentVersion", r.Agent != null && r.Agent.Reachable ? r.Agent.Version : null }, { "agentKeyOk", r.Agent != null && r.Agent.KeyOk },
+                { "phones", r.Agent != null && r.Agent.KeyOk ? (object)r.Agent.Devices.Count : null }, { "containerActions", r.Agent != null && r.Agent.Status != null ? (object)r.Agent.Status.Actions : null },
                 { "gameRunning", GameNow }, { "trayMode", TrayActive },
                 { "look", Look.IsLight ? "light" : "dark" }, { "lastCrash", Crash.Last().HasValue ? Family.Time(Crash.Last().Value) : null } });
         }

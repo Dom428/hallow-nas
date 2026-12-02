@@ -2,6 +2,7 @@
 // the Hallow ones first), Services (each Hallow service: container, health, version against its latest release, Update / Roll back /
 // its log; the phone-app update folders), Backups (newest write and size of each backup folder), the job page (an update / rollback
 // step by step, the output when something fails), Settings (connection, services, alerts, tray, look, about). First start: Setup.
+// 1.1: Docker and Phone access (AgentPages.cs).
 // All built in code; colours come from Theme.xaml.
 using System;
 using System.Collections.Generic;
@@ -15,7 +16,7 @@ using System.Windows.Threading;
 
 namespace HallowNAS
 {
-    public class MainWindow : Window
+    public partial class MainWindow : Window
     {
         readonly Controller C; public bool ClosingForQuit;
         public string Page = "dashboard";
@@ -55,6 +56,8 @@ namespace HallowNAS
             {
                 case "services": body = ServicesPage(); break;
                 case "backups": body = BackupsPage(); break;
+                case "docker": body = DockerPage(); break;
+                case "phone": body = PhonePage(); break;
                 case "progress": body = C.Job == null ? ServicesPage() : ProgressPage(); break;
                 case "settings": body = SettingsPage(); break;
                 default: body = C.S.Configured ? DashboardPage() : SetupPage(); break;
@@ -150,6 +153,8 @@ namespace HallowNAS
             tabs.Children.Add(NavItem("dashboard", "Overview", C.AlertsNow.Count > 0 ? C.AlertsNow.Count.ToString() : null));
             var ups = C.R.Services.Count(x => x.UpdateAvailable || x.Phone != null && x.Phone.Newer);
             tabs.Children.Add(NavItem("services", "Services", ups > 0 ? ups.ToString() : null));
+            tabs.Children.Add(NavItem("docker", "Docker", null));
+            tabs.Children.Add(NavItem("phone", "Phone access", C.R.Agent != null && C.R.Agent.Reachable && C.R.Agent.Behind ? "1" : null));
             tabs.Children.Add(NavItem("backups", "Backups", null));
             if (C.Job != null) tabs.Children.Add(NavItem("progress", C.Busy ? "Updating" : "Last job", null));
             Grid.SetColumn(tabs, 1); g.Children.Add(tabs);
@@ -249,10 +254,11 @@ namespace HallowNAS
                 att.Children.Add(Ui.Label(Fmt.Count(C.AlertsNow.Count, "thing") + " to look at"));
                 foreach (var a in C.AlertsNow.OrderByDescending(x => x.Red))
                 {
-                    var icon = a.Red ? Ic("triangle-exclamation", 15, Red) : a.Kind == "update" ? Ic("circle-info", 15, Accent.Brush) : Ic("triangle-exclamation", 15, Amber);
+                    var icon = a.Red ? Ic("triangle-exclamation", 15, Red) : a.Kind == "update" || a.Kind == "image" ? Ic("circle-info", 15, Accent.Brush) : Ic("triangle-exclamation", 15, Amber);
                     UIElement act = null;
                     if (a.Kind == "update" || a.Kind == "down") act = Ui.Ghost("Open Services", null, () => Go("services"));
                     else if (a.Kind == "backup") act = Ui.Ghost("Open Backups", null, () => Go("backups"));
+                    else if (a.Kind == "container" || a.Kind == "image") act = Ui.Ghost("Open Docker", null, () => Go("docker"));
                     var dp = new DockPanel { Margin = new Thickness(0, 4, 0, 4) };
                     icon.Margin = new Thickness(0, 1, 12, 0); icon.VerticalAlignment = VerticalAlignment.Top; DockPanel.SetDock(icon, Dock.Left); dp.Children.Add(icon);
                     if (act != null) { var fe = (FrameworkElement)act; fe.Margin = new Thickness(12, -4, 0, 0); fe.VerticalAlignment = VerticalAlignment.Top; DockPanel.SetDock(act, Dock.Right); dp.Children.Add(act); }
@@ -426,7 +432,8 @@ namespace HallowNAS
             var bar = new DockPanel();
             if (!j.Running)
             {
-                var back = Ui.Ghost("Back to services", null, () => Go("services")); DockPanel.SetDock(back, Dock.Right); bar.Children.Add(back);
+                var toPhone = j.ServiceKey == Agent.Key;
+                var back = Ui.Ghost(toPhone ? "Back to Phone access" : "Back to services", null, () => Go(toPhone ? "phone" : "services")); DockPanel.SetDock(back, Dock.Right); bar.Children.Add(back);
                 if (j.Failed && j.CanRollBack)
                 {
                     var key = j.ServiceKey; var rb = new Button { Content = "Roll back to " + j.Record.From, Style = Ui.St("Accent"), Padding = new Thickness(16, 8, 16, 8), Margin = new Thickness(0, 0, 8, 0) };
@@ -587,13 +594,15 @@ namespace HallowNAS
                 var en = Ui.Switch("Show " + d.Name, d.Enabled, on => { dd.Enabled = on; S.Save(); C.Refresh(true); }); en.Margin = new Thickness(170, 2, 0, 4); sv.Children.Add(en);
             }
             sp.Children.Add(Card(sv));
+            sp.Children.Add(Card(AgentSettings()));
             // alerts
             var al = new StackPanel(); al.Children.Add(Ui.Label("Alerts"));
             al.Children.Add(WrapMuted("In tray mode: one quiet notification for each new thing - never while a game runs (it waits until the game ends)."));
             al.Children.Add(Ui.Switch("A drive's health warns", S.AlertDrives, on => { S.AlertDrives = on; S.Save(); }));
             al.Children.Add(Ui.Switch("A volume is over " + S.FullPercent + "% full", S.AlertFull, on => { S.AlertFull = on; S.Save(); }));
             al.Children.Add(Ui.Switch("A Hallow service is down", S.AlertDown, on => { S.AlertDown = on; S.Save(); }));
-            al.Children.Add(Ui.Switch("An update is available", S.AlertUpdates, on => { S.AlertUpdates = on; S.Save(); }));
+            al.Children.Add(Ui.Switch("An update is available (a Hallow service, a phone app or - from the agent - a container's image)", S.AlertUpdates, on => { S.AlertUpdates = on; S.Save(); }));
+            al.Children.Add(Ui.Switch("A container stops unexpectedly or is unhealthy (from the agent)", S.AlertContainers, on => { S.AlertContainers = on; S.Save(); }));
             var every = new ComboBox { Style = Ui.St("Combo"), Width = 160, HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 8, 0, 0) };
             foreach (var m in new[] { 5, 15, 30, 60 }) every.Items.Add(new ComboBoxItem { Content = "Check every " + m + " min", Tag = m });
             every.SelectedIndex = Math.Max(0, new[] { 5, 15, 30, 60 }.ToList().IndexOf(S.CheckMinutes));

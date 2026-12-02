@@ -1,6 +1,7 @@
 // Hallow NAS - GitHub releases: Hallow NAS's own updates (asks first, checks the download's SHA-256 before installing - the family's
 // updater), and the same release reading for the Hallow services on the NAS (Services.cs). No sign-in, no tokens: the public API only.
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.IO.Compression;
@@ -39,6 +40,8 @@ namespace HallowNAS
     {
         string Get(string url, string accept, int timeoutMs, out int status);
         string Download(string url, string file);   // null = done, else why not
+        // 1.1: any method with headers and a body (the Hallow NAS agent's signed admin API); the answer's text also for 4xx / 5xx
+        string Send(string method, string url, IDictionary<string, string> headers, byte[] body, int timeoutMs, out int status);
     }
     public class RealHttp : IHttp
     {
@@ -73,6 +76,28 @@ namespace HallowNAS
                 var hr = e.Response as HttpWebResponse; if (hr != null) { status = (int)hr.StatusCode; try { hr.Close(); } catch { } }
                 else status = -1;
                 return null;
+            }
+            catch { status = -1; return null; }
+        }
+        public string Send(string method, string url, IDictionary<string, string> headers, byte[] body, int timeoutMs, out int status)
+        {
+            status = 0;
+            if (!Permitted(url, false)) { status = -2; return null; }
+            try
+            {
+                var r = Req(url, timeoutMs); r.Method = method; r.AllowAutoRedirect = false; r.Accept = "application/json";
+                if (headers != null) foreach (var h in headers) r.Headers[h.Key] = h.Value;
+                if (body != null && body.Length > 0) { r.ContentType = "application/json"; r.ContentLength = body.Length; using (var w = r.GetRequestStream()) w.Write(body, 0, body.Length); }
+                else if (method != "GET") r.ContentLength = 0;
+                using (var resp = (HttpWebResponse)r.GetResponse()) using (var st = resp.GetResponseStream()) using (var rd = new StreamReader(st, Encoding.UTF8))
+                { status = (int)resp.StatusCode; return rd.ReadToEnd(); }
+            }
+            catch (WebException e)
+            {
+                var hr = e.Response as HttpWebResponse;
+                if (hr == null) { status = -1; return null; }
+                status = (int)hr.StatusCode;
+                try { using (var st = hr.GetResponseStream()) using (var rd = new StreamReader(st, Encoding.UTF8)) return rd.ReadToEnd(); } catch { return null; } finally { try { hr.Close(); } catch { } }
             }
             catch { status = -1; return null; }
         }

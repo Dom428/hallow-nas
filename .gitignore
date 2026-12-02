@@ -4,3 +4,7 @@ tests/NasTests.exe
 tests/fake/
 snaps/
 package/HallowNAS.exe
+# the agent run locally (node server.js): its own data and admin token
+agent/data/
+agent/config/
+agent/node_modules/

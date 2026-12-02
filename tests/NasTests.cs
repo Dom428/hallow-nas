@@ -56,7 +56,7 @@ namespace HallowNAS.Tests
         public void Dispose() { stop = true; try { l.Stop(); } catch { } }
     }
 
-    public static class Run
+    public static partial class Run
     {
         static int pass, fail;
         static void Ok(bool c, string name) { if (c) { pass++; Console.WriteLine("ok   " + name); } else { fail++; Console.WriteLine("FAIL " + name); } }
@@ -80,7 +80,7 @@ namespace HallowNAS.Tests
             try
             {
                 Ok(Paths.TestMode && Paths.Dir == Dir && Paths.SshBin.StartsWith(Dir), "test mode is on (settings, known_hosts and the ssh stand-ins are in the temp folder)");
-                Ok(typeof(Program).Assembly.GetName().Version.ToString() == "1.0.0.0" && FileVersion() == "1.0.0.0" && Program.Version == "1.0", "version 1.0 / FileVersion 1.0.0.0");
+                Ok(typeof(Program).Assembly.GetName().Version.ToString() == "1.1.0.0" && FileVersion() == "1.1.0.0" && Program.Version == "1.1", "version 1.1 / FileVersion 1.1.0.0");
                 Safety();
                 ArgParser();
                 ParseProbe();
@@ -94,6 +94,7 @@ namespace HallowNAS.Tests
                 AlertRules();
                 StandIns();
                 EndToEnd();
+                AgentTests();
                 StatusPrivacy();
                 PipeRoundTrip();
                 UiSmoke();
@@ -101,7 +102,7 @@ namespace HallowNAS.Tests
             }
             catch (Exception e) { fail++; Console.WriteLine("FAIL exception: " + e); }
             Family.Stopping = true;
-            if (Gh != null) Gh.Dispose(); if (PlacesHealth != null) PlacesHealth.Dispose(); if (AssistHealth != null) AssistHealth.Dispose();
+            if (Gh != null) Gh.Dispose(); if (PlacesHealth != null) PlacesHealth.Dispose(); if (AssistHealth != null) AssistHealth.Dispose(); if (FA != null) FA.Dispose();
             Cleanup();
             Console.WriteLine();
             Console.WriteLine(pass + " passed, " + fail + " failed");
@@ -393,13 +394,15 @@ namespace HallowNAS.Tests
             Environment.SetEnvironmentVariable("HALLOW_NAS_TEST_GITHUB", Gh.Url);
             PlacesHealth = new StandIn(path => path == "/healthz" ? (File.Exists(Path.Combine(Replies, "fail-health")) ? Tuple.Create(503, B("{\"ok\":false}")) : Tuple.Create(200, B("{\"ok\":true,\"app\":\"Hallow Places\",\"version\":\"" + DeployedVersion("hallow-places", "1.2") + "\"}"))) : null);
             AssistHealth = new StandIn(path => path == "/healthz" ? Tuple.Create(200, B("{\"ok\":true,\"app\":\"Hallow Assist relay\",\"version\":\"1.3\"}")) : null);
+            // 1.1: the stand-in Hallow NAS agent (AgentTests.cs) - its /healthz answers once "docker compose" ran in its folder on the made-up NAS
+            FA = new FakeAgent { TokenFile = Path.Combine(Nas, @"volume1\docker\hallow-nas-agent\config\admin-token"), Deployed = Path.Combine(Replies, "deployed-hallow-nas-agent.txt") };
             Ok(File.Exists(Path.Combine(Dir, @"bin\ssh.exe")) && Gh.Port > 0, "the stand-ins are ready (made-up NAS in the temp folder, HTTP on 127.0.0.1)");
         }
         static NasSettings TestSettings()
         {
             var key = Path.Combine(Dir, "test_key"); File.WriteAllText(key, "made-up key file (never a real key)");
             var s = NasSettings.Fix(new NasSettings { NasName = "Test NAS", Host = "127.0.0.1", User = "tester", KeyFile = key });
-            s.Service("places").Port = PlacesHealth.Port; s.Service("assist").Port = AssistHealth.Port;
+            s.Service("places").Port = PlacesHealth.Port; s.Service("assist").Port = AssistHealth.Port; s.AgentPort = FA.Port;
             s.Service("places").AppFolder = "/volume1/@docker/volumes/hallow-places-data/_data/app"; s.Service("places").AppStaging = Stage;
             return s;
         }
@@ -603,7 +606,7 @@ namespace HallowNAS.Tests
             {
                 Look.IsLight = light; Program.LoadTheme(Application.Current);
                 foreach (var dc in new[] { DemoCase.Healthy, DemoCase.DriveWarning, DemoCase.ServiceDown, DemoCase.UpdateAvailable })
-                    foreach (var page in new[] { "dashboard", "services", "backups", "settings", "progress" })
+                    foreach (var page in new[] { "dashboard", "services", "backups", "settings", "progress", "docker", "phone" })
                     {
                         try
                         {

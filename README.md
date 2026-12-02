@@ -6,6 +6,16 @@ pipe, `status.json` (counts and states only), crash reports that stay on this PC
 
 Made for a UGREEN NAS (UGOS Pro), and works with any NAS or Linux box that has SSH, `df` and Docker.
 
+## What's new in 1.1
+
+- **Phone access**: installs and updates the new **Hallow NAS agent** on the NAS (the same SSH path and allow-list as the services,
+  with its dialog, health check and Roll back; `.env` is never overwritten), gives you a one-time pairing code for Hallow NAS for
+  Android, lists the paired phones (Remove asks first), and shows how to reach the agent from anywhere through your Cloudflare Tunnel.
+- **Docker**: every container on the NAS - its state, health and image, its log, and start / stop / restart / check for a newer image
+  / update the image / roll back, each asked first in the app's own dialog. A protected list (the agent itself always) that phones
+  respect too. Container actions are off on the agent until you turn them on in its `.env` (read-only by default).
+- The agent's alerts join the Overview's: a container that's unhealthy or stopped unexpectedly, a newer image (*Settings > Alerts*).
+
 ## What's new in 1.0
 
 - First release: the Overview (storage per volume, drive health, CPU / memory / temperature / uptime, Docker containers with the
@@ -53,6 +63,13 @@ Made for a UGREEN NAS (UGOS Pro), and works with any NAS or Linux box that has S
 - **Backups** - the Hallow backups on the NAS, from the folders you point it at (Hallow Keys and Hallow Financials off-PC backups,
   Hallow Photos' NAS copy, Hallow Vault's family backup): the newest write time and the total size. Only the file system's own
   numbers are read - no file is ever opened.
+- **Docker** (1.1) - every container, through the Hallow NAS agent (until it runs: `docker ps` over SSH, read only): state, health,
+  image and status; **Logs** (the last 200 lines, secrets masked by the agent); the **⋯** menu: start / stop / restart, check for a
+  newer image (reads the registry's digest, pulls nothing), update the image and roll it back - each only after the app's own dialog,
+  and only when the agent allows actions. **Protected**: never changed from here or a phone (the agent itself always; `PROTECTED` in
+  its `.env`; the names you add here). Hallow services update on Services, as before.
+- **Phone access** (1.1) - install / update the agent (see *Phone access: the Hallow NAS agent* below), a pairing code, the paired
+  phones, the Cloudflare Tunnel steps.
 - **Alerts** (tray mode): one quiet notification for each new thing - a drive warning, a volume over 90% full, a Hallow service
   down, an update available. Never while a game runs: it waits until the game ends. Each kind can be switched off.
 
@@ -127,6 +144,113 @@ Type the NAS's shared folder (`\\NAS\docker`) in *Settings > Connection > Shared
 and free space, each service's health page is still checked, and a phone-app folder can be a Windows path inside the share (plain
 file copies). Updating a service needs SSH, because it runs `docker compose`.
 
+## Phone access: the Hallow NAS agent
+
+Hallow NAS for Android (and the Docker page here) talk to the **Hallow NAS agent**: a small Node server (standard library only - no
+npm packages, like Hallow Places) in its own Docker container on the NAS. Its code is in this repo's `agent\` folder and comes inside
+`HallowNAS.exe`, so the PC app installs exactly the version it was built with.
+
+### Installing it
+
+- **From the PC app (easiest):** *Phone access > Install the agent*. Over the same SSH path as the services (the same allow-list): the
+  agent's files go to `/volume1/docker/hallow-nas-agent` (*Settings > Phone access*) through `.hallow-nas/incoming-<time>`, a new admin
+  key is written to `config/admin-token`, then `docker compose up -d --build` and its `/healthz` on port 8095. The dialog lists every
+  change first. Later versions: *Update the agent to x.y* (the previous files are kept in `.hallow-nas/backup-<time>`, *Roll back* puts
+  them back). `.env` is never copied, moved or overwritten; `data` (paired phones, alerts) stays.
+- **By hand:** copy the `agent` folder (without `test`) to the NAS, then in that folder
+
+  ```
+  mkdir -p config && head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n' > config/admin-token   # only if you want admin calls
+  docker compose up -d --build
+  docker logs hallow-nas-agent      # the one-time pairing code (10 minutes)
+  ```
+
+### Settings (`.env` next to its `docker-compose.yml`, see `.env.example`)
+
+| Setting | Default | What it does |
+|---|---|---|
+| `ALLOW_ACTIONS` | `false` | Container start / stop / restart / image update / roll back. **Off = read-only**: they're refused with a message saying how to turn them on. |
+| `PROTECTED` | `cloudflared` | Containers never stopped, restarted or updated from a phone or the PC (the agent itself always is). The PC app's Docker page adds more. |
+| `COMPOSE_DIRS` | `/volume1/docker` | Image updates only for containers started by `docker compose` from a compose file inside these folders. |
+| `VOLUMES` | `volume1=/data` | Volumes shown: `name=a folder inside the container on that volume`. |
+| `BACKUPS` | (none) | `kind=/backups/<folder>[:days]` - newest write time and size of each (mount them read-only). |
+| `SERVICES` | Places and the Assist relay on `host.docker.internal` | The Hallow services' `/healthz`. |
+
+#### Container actions (opt-in)
+
+The compose file mounts the Docker socket **read-only** (`/var/run/docker.sock:/var/run/docker.sock:ro`) for listing. Be aware that
+`:ro` alone does **not** stop Docker API calls that change things - so the agent itself refuses every call that isn't a read unless
+`ALLOW_ACTIONS=true` (one check in `agent\lib\docker.js`, tested). To turn actions on: `ALLOW_ACTIONS=true` in `.env` **and** remove `:ro`
+from the socket line, then `docker compose up -d`. Access to the Docker socket is root-level power on the NAS - that's why it's off by
+default, why every action is logged (`data/actions.log` and the container log, with the phone's name), and why the agent runs as root
+in a locked-down container (read-only file system, no capabilities, no new privileges): the socket belongs to root.
+
+- Image **updates** only for compose-managed containers in `COMPOSE_DIRS`, never for a Hallow service (those keep the PC app's release
+  flow with `.env` kept and the release checked), never for a locally built or digest-pinned image. The agent pulls the image, keeps the
+  old one (tagged `<repo>:hallow-prev-<container>`, so it isn't pruned), and recreates the container with the same settings (what only
+  the old image set - its own environment defaults, command, labels - is left for the new image to set). If the new one doesn't start,
+  the old container comes back by itself. **Roll back** gives the old image its tag back (so `docker compose` uses it too) and recreates.
+- **Check for an update** only reads: the registry's manifest digest (`/distribution/<image>/json`) against the image's own - no pull.
+
+### Reaching it from anywhere: Cloudflare Tunnel
+
+Add a public hostname to the tunnel Hallow Places / the Assist relay already use: *Cloudflare Zero Trust > Networks > Tunnels > your
+tunnel > Public hostname > Add*: subdomain `nas`, your domain, service **HTTP**, URL `<NAS address>:8095` (or `hallow-nas-agent:8095`
+when cloudflared shares its Docker network). `https://nas.<your domain>/healthz` should answer `{"ok":true,...}`. TLS is the tunnel's;
+don't put a Cloudflare Access login in front of it (the phone signs every request instead). At home `http://<NAS>:8095` works too.
+
+### What the agent can see on UGOS
+
+- **Host stats** from the host's `/proc` and `/sys` (mounted read-only at `/host/proc`, `/host/sys`): uptime, CPU, memory, the hottest
+  temperature sensor.
+- **Drives**: the kernel's list (`/sys/block`: model, temperature where a sensor is exposed). **Health is `unknown`** unless a smartctl
+  JSON file is left for it - a container can't run smartctl on UGOS. Optional: a UGOS scheduled task (as root) that writes
+  `smartctl -j -a /dev/sda > /volume1/docker/hallow-nas-agent/smart/sda.json` (one per drive), and the `./smart:/host/smart:ro` line in
+  `docker-compose.yml`. The PC app's own drive health (smartctl over SSH) is unchanged.
+- **Volumes**: `statfs` of a folder on each volume (no file is read). **Backups**: metadata only (newest write time, total size).
+
+### The agent's API (for Hallow NAS for Android)
+
+Every answer is JSON (`{"error": "...", "message": "..."}` with 4xx / 5xx), except a container's log (text).
+
+**Pairing** - `POST /api/pair` (the only unsigned call besides `GET /healthz`), body
+`{"code": "12345678", "name": "Pixel 9", "publicKey": "<ECDSA P-256 public key>"}` → `{"ok": true, "deviceId": "d...", "id": "d...", "name", "agent", "version"}`.
+The key may be X.509 SubjectPublicKeyInfo (DER, base64 or base64url - what Android's `KeyPair.getPublic().getEncoded()` gives), PEM, a
+JWK object or a raw 65-byte uncompressed point. The code: 8 digits, one use, 10 minutes; shown in `docker logs hallow-nas-agent` at
+start and by the PC app (*Phone access > Get a pairing code*). Spaces in it are fine. Wrong codes: 5 per visitor per 10 minutes (then
+429); after 20 wrong guesses in total the code is cancelled. At most 20 phones.
+
+**Signing every other request** - headers `X-Device: <deviceId>`, `X-Time: <unix ms>` and
+`X-Sig: base64(ECDSA-P256-SHA256("METHOD\nPATH\nX-Time\nsha256hex(body)"))`, where PATH is the path with its query string as sent
+(e.g. `/api/events?since=12`; a signature over the path without the query is accepted too) and `sha256hex` is the lowercase hex
+SHA-256 of the raw body (of the empty string for GET). DER signatures (Android's `SHA256withECDSA`) and 64-byte r|s (WebCrypto) both
+work. Refused with 401: an unknown or removed device (`unknown-device`), X-Time more than 60 s off (`clock`, with `serverTime`), a bad
+signature (`bad-signature`), the same request again (`replay`). Limits: 30 bad / unsigned requests per visitor per 10 minutes, 600
+requests per phone per 10 minutes, 30 actions per phone per 10 minutes (429).
+
+| Call | Answer |
+|---|---|
+| `GET /api/status` | `{agent, version, actions, host: {uptime, cpu, mem, temp}, volumes: [{name, usedBytes, totalBytes}], drives: [{name, model, temp, health: "ok"\|"warning"\|"failing"\|"unknown"}], containers: [{name, image, state, health, startedAt, hallow, updateAvailable, ...}], services: [{id: "places"\|"assist", version, latest, healthy}], backups: [{kind, lastWrite, sizeBytes}], alerts: [{id, level, kind, text, since}]}` |
+| `GET /api/containers/<name>/logs?tail=200` | the last lines (1-1000) as text, secrets masked |
+| `GET /api/events?since=<id>` | long-poll (up to 25 s): `{events: [{id, at, type: "raised"\|"cleared", alert}], last, open}` - kept 7 days; an id newer than `last` (the agent's data was reset) gets everything kept at once, with `reset: true` |
+| `POST /api/containers/<name>/restart` \| `stop` \| `start` | `{ok, container, action}`; 403 `read-only` / `protected`, 404, 409 `busy` |
+| `POST /api/containers/<name>/check-update` | `{ok, updateAvailable: true\|false\|null, reason}` (reads only; allowed while read-only) |
+| `POST /api/containers/<name>/update` \| `rollback` | `{ok, updated}` / `{ok, rolledBack}`; 403 `not-compose` / `hallow`, 409 `pinned` / `local` / `no-rollback` |
+| `GET /api/protected` | `{protected, fixed, user}` |
+| `DELETE /api/devices/<own id>` (or `POST .../revoke`) | a phone removing itself |
+
+In `/api/status`: `host.uptime` in seconds, `cpu` and `mem` in percent, `temp` in °C (or null); `startedAt` and `lastWrite` ISO times.
+Containers also carry `id, status, exitCode, oomKilled, protected, self, canRollback, composeProject`; `actions` says whether
+`ALLOW_ACTIONS` is on. Alert levels are `info` (an image update), `warning`, `critical`; kinds `volume`, `drive`, `container`,
+`service`, `backup`, `update`; ids are stable (`volume:volume1`, `drive:sdb:warning`, `container:media:exited`, `service:places:down`,
+`backup:keys:stale`, `update:media`) and an alert stays until it's resolved. "Exited unexpectedly" = a Hallow container that stopped,
+or any container with an exit code other than 0 / 143 or killed for memory - not one stopped from a phone or the PC.
+
+**Admin (the PC app)** - the same text signed with `X-Time` and `X-Admin-Sig: hex(HMAC-SHA256(admin token, text))`; the token
+(`config/admin-token`, or `ADMIN_TOKEN` in `.env`) is never sent, and admin calls are refused through the tunnel (home network only).
+Admin can call everything above, plus `GET /api/devices`, `DELETE /api/devices/<id>`, `POST /api/pair-code` (`{code, expiresAt,
+ttlSeconds}`), `PUT /api/protected` (`{"names": [...]}`) and `GET /api/actions` (the action log).
+
 ## Safe by design
 
 - **Only Windows' own OpenSSH client** (`C:\Windows\System32\OpenSSH\ssh.exe`, `scp.exe`, `ssh-keyscan.exe`) - no new libraries, no
@@ -140,7 +264,10 @@ file copies). Updating a service needs SSH, because it runs `docker compose`.
   folders set in Settings; `.env`, `deploy.env`, `*.env`, `data` and the phone-app folder are never moved or overwritten.
 - **Nothing changes without a click and a dialog** that lists every change. Nothing on the NAS is deleted - except older phone-app
   APKs, and the dialog says so before you confirm.
-- It never touches the Cloudflare tunnel, DNS, other containers, the data volumes, or UGOS's own settings.
+- It never touches the Cloudflare tunnel, DNS, the data volumes, or UGOS's own settings. Other containers only through the Hallow NAS
+  agent's own API (1.1) - each action asked first, refused for the protected ones and while the agent is read-only. The agent's admin
+  token is made on this PC, kept here only DPAPI-encrypted for your Windows account, never sent (requests are HMAC-signed), and works
+  only on the home network.
 
 ## Privacy
 
@@ -150,7 +277,10 @@ NAS's address or name, an account, a path, an IP, a container or a drive name:
 `app, version, updated, running, setUp, connection ("ssh" / "smb" / "none"), trusted, reachable, problem, checking, lastCheck,
 volumes, volumesFull, fullestPercent, drives, driveWarnings, driveHealthKnown, cpuPercent, memoryPercent, temperatureC, uptimeHours,
 containers, containersRunning, hallowServices, servicesDown, serviceUpdates, phoneAppUpdates, backups, backupsStale, alerts,
-updating, job, lastJobOk, gameRunning, trayMode, look, lastCrash`
+updating, job, lastJobOk, agent, agentVersion, agentKeyOk, phones, containerActions, gameRunning, trayMode, look, lastCrash`
+
+(1.1: `agent` = the agent answers, `phones` = how many are paired, `containerActions` = whether the agent allows them - never a
+phone's or a container's name.)
 
 ## Family pipe
 
@@ -158,11 +288,11 @@ updating, job, lastJobOk, gameRunning, trayMode, look, lastCrash`
 
 | Command | Reply |
 |---|---|
-| `ping` | `ok {"app":"NAS","version":"1.0","look":"dark"}` |
+| `ping` | `ok {"app":"NAS","version":"1.1","look":"dark"}` |
 | `status` | `ok <the status.json JSON>` |
 | `check` | `ok` - looks at the NAS now (read only); `error busy updating` / `error not set up` |
-| `open [dashboard\|services\|backups\|settings\|progress]` | `ok` - brings the window up on that page |
-| `menu` / `invoke <id>` | Hallow Hub's menu (Overview, Services, Backups, Check now, Settings) |
+| `open [dashboard\|services\|docker\|phone\|backups\|settings\|progress]` | `ok` - brings the window up on that page |
+| `menu` / `invoke <id>` | Hallow Hub's menu (Overview, Services, Docker, Phone access, Backups, Check now, Settings) |
 | `quit` | `ok`; refused with `error busy updating` while an update or rollback runs |
 
 ### Notes for a Hallow Hub card (later)
@@ -193,6 +323,11 @@ Unblock and extract the zip, then double-click `INSTALL.bat` (no admin). Uninsta
   options). Health pages and GitHub are a stand-in HTTP server on 127.0.0.1. The tests check the allow-list, that every recorded
   command passes it, that `.env` is never overwritten, update / failure / rollback, the phone-app folder, alerts, privacy and the
   pipe. They never connect to a real NAS and never start Windows' real ssh (`HALLOW_NAS_TESTDIR` test mode only starts the stand-ins).
+- The agent (`agent\`): Node 20+ standard library only. `cd agent; npm test` (`node --test`) runs its tests against a stand-in Docker
+  socket (`agent\test\fake-docker.mjs`: made-up containers and images in memory, every call recorded), a made-up `/proc` and `/sys`
+  in a temp folder, made-up phones with their own keys and a stand-in fetch - never a real Docker, NAS or network. `build.ps1` puts the
+  agent's files (not its tests) into `HallowNAS.exe`; `NasTests` checks they match the folder byte for byte and installs them on the
+  made-up NAS, with a stand-in agent that checks every admin signature against the token the install wrote there.
 - `HallowNAS.exe --snap <folder>` draws every screen (dark + light, 1100 and 760 px wide) from a made-up NAS in-process - nothing is
   started or sent. A bare `--snap` or an unknown flag exits at once.
 

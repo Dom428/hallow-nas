@@ -8,6 +8,7 @@
 //     Settings (each service's NAS folder and phone-app folder - at least three levels deep, never / or /volume1 itself)
 //   - never a move of .env, deploy.env, *.env, data, the phone-app folder or Hallow NAS's own .hallow-nas folder; a move never
 //     lands ON one of those names either, so .env files and data volumes are never overwritten
+//   - 1.1: the Hallow NAS agent's folder (Settings > Phone access) is one more service folder; nothing else is added
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -57,6 +58,9 @@ namespace HallowNAS
                 if (!string.IsNullOrEmpty(x.Container) && Container.IsMatch(x.Container)) c.Containers.Add(x.Container);
                 if (!string.IsNullOrEmpty(x.Volume) && Container.IsMatch(x.Volume)) c.Volumes.Add(x.Volume);
             }
+            // 1.1: the Hallow NAS agent's folder - installed and updated the same way (ls / mkdir / mv / docker compose / its log)
+            var ag = s.AgentService();
+            if (s.AgentEnabled && ValidRoot(ag.NasDir) && !c.Roots.Contains(ag.NasDir)) { c.Roots.Add(ag.NasDir); c.ServiceDirs.Add(ag.NasDir); c.Containers.Add(ag.Container); }
             return c;
         }
         static bool Under(string p, string root) { return p == root || p.StartsWith(root + "/"); }

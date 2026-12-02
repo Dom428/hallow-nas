@@ -2,6 +2,7 @@
 // in-process. Nothing is started, nothing goes over the network, and none of it is anybody's real NAS, address, account or files.
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 
 namespace HallowNAS
@@ -39,9 +40,25 @@ namespace HallowNAS
             if (url.Contains(":8090/") || url.Contains("assist.")) { if (Case == DemoCase.ServiceDown) { status = -1; return null; } return "{\"ok\":true,\"app\":\"Hallow Assist relay\",\"version\":\"1.3\"}"; }
             if (url.Contains("/releases/latest")) return url.Contains("hallow-places") ? Demo.Release(Case == DemoCase.UpdateAvailable ? "v1.3" : "v1.2") : Demo.Release("v1.15.1");
             if (url.Contains("/contents/")) return "{\"version\":\"" + (url.Contains("hallow-places") ? (Case == DemoCase.UpdateAvailable ? "1.3.0" : "1.2.0") : "1.3.0") + "\"}";
+            if (url.Contains(":8095/")) { if (!AgentInstalled) { status = -1; return null; } return "{\"ok\":true,\"app\":\"Hallow NAS agent\",\"version\":\"" + AgentVersion + "\"}"; }
             status = 404; return null;
         }
         public string Download(string url, string file) { return "Not in --snap."; }
+        // 1.1: the made-up Hallow NAS agent (its /healthz is a Get above-style answer here too)
+        public bool AgentInstalled = true, AgentActions = true; public string AgentVersion = Agent.Version;
+        public string Send(string method, string url, IDictionary<string, string> headers, byte[] body, int timeoutMs, out int status)
+        {
+            status = 200;
+            if (!AgentInstalled) { status = -1; return null; }
+            var p = url.Substring(url.IndexOf('/', 8));
+            if (p == "/api/status") return Demo.AgentStatusJson(Case, AgentActions, AgentVersion);
+            if (p == "/api/devices") return "{\"devices\":[{\"id\":\"d01\",\"name\":\"Pixel 9\",\"pairedAt\":\"2026-11-28T18:20:00.000Z\",\"lastSeen\":\"2026-12-01T13:58:00.000Z\"},{\"id\":\"d02\",\"name\":\"Galaxy Tab S9\",\"pairedAt\":\"2026-11-30T09:12:00.000Z\",\"lastSeen\":\"2026-11-30T21:40:00.000Z\"}]}";
+            if (p == "/api/protected") return "{\"protected\":[\"hallow-nas-agent\",\"cloudflared\",\"dns-filter\"],\"fixed\":[\"hallow-nas-agent\",\"cloudflared\"],\"user\":[\"dns-filter\"]}";
+            if (p == "/api/pair-code") return "{\"code\":\"48210937\",\"expiresAt\":\"" + Demo.Today.AddMinutes(10).ToString("yyyy-MM-ddTHH:mm:ss.000Z") + "\",\"ttlSeconds\":600}";
+            if (p.Contains("/logs")) return Demo.MediaLog;
+            if (p.StartsWith("/api/containers/")) return "{\"ok\":true,\"updateAvailable\":false}";
+            status = 404; return "{\"error\":\"not-found\"}";
+        }
     }
 
     public static class Demo
@@ -91,6 +108,27 @@ namespace HallowNAS
         {
             return "{\"tag_name\":\"" + tag + "\",\"body\":\"\",\"assets\":[{\"name\":\"Release-" + tag + ".zip\",\"browser_download_url\":\"https://github.com/example/" + tag + ".zip\",\"digest\":\"sha256:00\",\"size\":81234}]}";
         }
+        // the made-up agent's /api/status (the shape the phone app reads, too)
+        public static string AgentStatusJson(DemoCase c, bool actions, string version)
+        {
+            Func<string, string, string, string, bool?, bool, bool, string, string> ct = (name, image, state, health, upd, prot, rb, status) =>
+                "{\"name\":\"" + name + "\",\"image\":\"" + image + "\",\"state\":\"" + state + "\",\"health\":" + (health == null ? "null" : "\"" + health + "\"") + ",\"startedAt\":\"2026-11-18T10:04:00Z\",\"hallow\":" + (name.StartsWith("hallow") ? "true" : "false") +
+                ",\"updateAvailable\":" + (upd == null ? "null" : upd.Value ? "true" : "false") + ",\"status\":\"" + status + "\",\"protected\":" + (prot ? "true" : "false") + ",\"self\":" + (name == "hallow-nas-agent" ? "true" : "false") + ",\"canRollback\":" + (rb ? "true" : "false") + "}";
+            var list = new List<string> {
+                ct("hallow-assist", "hallow-assist-relay:local", c == DemoCase.ServiceDown ? "exited" : "running", c == DemoCase.ServiceDown ? null : "healthy", null, false, false, c == DemoCase.ServiceDown ? "Exited (1) 2 hours ago" : "Up 13 days (healthy)"),
+                ct("hallow-nas-agent", "hallow-nas-agent:local", "running", "healthy", null, true, false, "Up 2 days (healthy)"),
+                ct("hallow-places", "hallow-places:local", "running", "healthy", null, false, false, "Up 13 days (healthy)"),
+                ct("backup-job", "example/backup:3.2", "exited", null, false, false, false, "Exited (0) 5 hours ago"),
+                ct("cloudflared", "cloudflare/cloudflared:latest", "running", null, false, true, false, "Up 13 days"),
+                ct("dns-filter", "example/dns:2026.11", "running", "healthy", false, true, false, "Up 13 days (healthy)"),
+                ct("media-server", "example/media:10.9", "running", c == DemoCase.DriveWarning ? "unhealthy" : null, true, false, false, c == DemoCase.DriveWarning ? "Up 4 days (unhealthy)" : "Up 4 days"),
+                ct("photo-library", "example/photos:2.1", "running", null, false, false, true, "Up 13 days") };
+            var alerts = new List<string> { "{\"id\":\"update:media-server\",\"level\":\"info\",\"kind\":\"update\",\"text\":\"A newer example/media:10.9 image is available for media-server.\",\"since\":\"2026-12-01T06:00:00.000Z\"}" };
+            if (c == DemoCase.DriveWarning) alerts.Add("{\"id\":\"container:media-server:unhealthy\",\"level\":\"warning\",\"kind\":\"container\",\"text\":\"media-server is unhealthy (its own health check fails).\",\"since\":\"2026-12-01T12:40:00.000Z\"}");
+            if (c == DemoCase.ServiceDown) alerts.Add("{\"id\":\"container:hallow-assist:exited\",\"level\":\"critical\",\"kind\":\"container\",\"text\":\"hallow-assist stopped unexpectedly (exit code 1).\",\"since\":\"2026-12-01T12:05:00.000Z\"}");
+            return "{\"agent\":\"Hallow NAS agent\",\"version\":\"" + version + "\",\"actions\":" + (actions ? "true" : "false") + ",\"host\":{\"uptime\":1123200,\"cpu\":21,\"mem\":38,\"temp\":51.5},\"volumes\":[],\"drives\":[],\"containers\":[" + string.Join(",", list) + "],\"services\":[],\"backups\":[],\"alerts\":[" + string.Join(",", alerts) + "]}";
+        }
+        public const string MediaLog = "[made up] media-server 10.9 starting\n[made up] scanning library: 1,204 items\n[made up] DB_PASSWORD=[hidden]\n[made up] web interface on port 8096\n[made up] transcoder ready (2 threads)\n";
         public const string LogText = "Hallow Places 1.3 starting\nError: Cannot find module '/app/lib/phone.js'\n    at Module._resolveFilename (node:internal/modules/cjs/loader:1225:15)\nNode.js v22.11.0\n";
         public static LocalPublish Phone(ServiceDef d)
         {
@@ -106,12 +144,14 @@ namespace HallowNAS
             if (i < 0) return new BackupState { Def = b, Set = false };
             return new BackupState { Def = b, Set = true, Found = true, Bytes = sizes[i], Files = files[i], Newest = Today.AddDays(-ages[i]) };
         }
-        public static Controller Make(DemoCase c)
+        public static Controller Make(DemoCase c) { return Make(c, true, true, Agent.Version); }
+        // 1.1: the made-up agent installed or not, read-only or with actions, at this version
+        public static Controller Make(DemoCase c, bool agentInstalled, bool agentActions, string agentVersion)
         {
-            var s = Settings();
-            var ctl = new Controller(new DemoRunner(c), new DemoHttp(c), new FakeGames(), s, true);
+            var s = Settings(); s.AgentPublicUrl = "https://nas.example.com";
+            var ctl = new Controller(new DemoRunner(c), new DemoHttp(c) { AgentInstalled = agentInstalled, AgentActions = agentActions, AgentVersion = agentVersion }, new FakeGames(), s, true);
             ctl.Now = () => Today; ctl.LocalPhone = Phone; ctl.ScanBackup = b => Backup(b, c);
-            ctl.Ssh.TrustOverride = true;
+            ctl.Ssh.TrustOverride = true; ctl.TokenOverride = "made-up-snap-admin-token-0123456789abcdef0123";
             return ctl;
         }
     }

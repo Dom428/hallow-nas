@@ -168,7 +168,7 @@ namespace HallowNAS
     public class Step { public string Text, State = "waiting", Detail; }   // waiting / running / done / failed / skipped
     public class Job
     {
-        public string Kind, Title, ServiceKey;   // Kind: update / rollback / phone
+        public string Kind, Title, ServiceKey;   // Kind: update / rollback / phone / agent (1.1: installing or updating the agent)
         public readonly List<Step> Steps = new List<Step>();
         public bool Running, Done, Failed, Cancelled; public string Summary, LogTail; public UpdateRecord Record;
         public event Action Changed;
@@ -177,7 +177,7 @@ namespace HallowNAS
         public void Begin(Step s) { s.State = "running"; Fire(); }
         public void Ok(Step s, string detail) { s.State = "done"; s.Detail = detail; Fire(); }
         public bool Fail(Step s, string detail) { s.State = "failed"; s.Detail = detail; Failed = true; Fire(); return false; }
-        public bool CanRollBack { get { return Kind == "update" && Record != null && Record.CanRollBack; } }
+        public bool CanRollBack { get { return (Kind == "update" || Kind == "agent") && Record != null && Record.CanRollBack; } }
     }
 
     public class UpdatePlan
@@ -186,6 +186,7 @@ namespace HallowNAS
         public string LocalDir, Stamp, Error;
         public List<string> Names = new List<string>(), Replace = new List<string>(), Add = new List<string>(), KeepOnNas = new List<string>();
         public bool NasHasEnv;
+        public bool IsAgent, Fresh, NasHasToken; public string NewToken;   // 1.1: installing / updating the Hallow NAS agent (Agent.cs)
         public string Incoming { get { return Def.NasDir + "/" + Allow.Ns + "/incoming-" + Stamp; } }
         public string Backup { get { return Def.NasDir + "/" + Allow.Ns + "/backup-" + Stamp; } }
     }
@@ -302,13 +303,12 @@ namespace HallowNAS
             j.Ok(s1, Fmt.Count(p.Names.Count, "item") + " copied");
             j.Begin(s2);
             var rec = new UpdateRecord { Service = d.Key, Stamp = p.Stamp, From = Parse.Show(p.From), To = Parse.Show(p.Release.Service), Time = Now().ToString("s"), Result = "started", Names = new List<string>(p.Names), Backed = new List<string>(p.Replace) };
-            var cmd = Allow.Mkdir(p.Backup);
-            if (p.Replace.Count > 0) cmd += " && " + Allow.Mv(p.Replace.Select(n => D + "/" + n), p.Backup + "/");
-            cmd += " && " + Allow.Mv(p.Names.Select(n => p.Incoming + "/" + n), D + "/") + " && " + Allow.Rmdir(p.Incoming);
+            var cmd = p.Replace.Count > 0 ? Allow.Mkdir(p.Backup) + " && " + Allow.Mv(p.Replace.Select(n => D + "/" + n), p.Backup + "/") + " && " : "";   // a first install has nothing to keep
+            cmd += Allow.Mv(p.Names.Select(n => p.Incoming + "/" + n), D + "/") + " && " + Allow.Rmdir(p.Incoming);
             log.Add(rec); j.Record = rec;
             r = ssh.Exec(cmd, 120000);
             if (!r.Ok) { rec.Result = "failed"; log.Save(); return j.Fail(s2, Why(r, ssh) + "\nRoll back puts the previous files back."); }
-            j.Ok(s2, "previous version in " + Allow.Ns + "/backup-" + p.Stamp);
+            j.Ok(s2, p.Replace.Count > 0 ? "previous version in " + Allow.Ns + "/backup-" + p.Stamp : "in place (a first install - nothing to keep)");
             return Restart(j, ssh, http, d, s3, s4, p.Release.Service, rec, log, "ok");
         }
         // docker compose up -d --build, then the health check; the logs tail when something fails
