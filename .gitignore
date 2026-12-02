@@ -1,0 +1,6 @@
+# build output
+HallowNAS.exe
+tests/NasTests.exe
+tests/fake/
+snaps/
+package/HallowNAS.exe
