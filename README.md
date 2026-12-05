@@ -195,8 +195,16 @@ npm packages, like Hallow Places) in its own Docker container on the NAS. Its co
 - **By hand:** unzip `HallowNAS-agent-<version>.zip` over the agent's folder on the NAS (keep your `.env`, `config` and `data`), then
   `docker compose up -d --build` in that folder. `http://<NAS>:8095/healthz` should answer the new version.
 - 1.1 keeps its history in `data/history.json` and `data/storage.json` (a few hundred KB). Optional: shared folders on Storage -
-  mount each one read-only in `docker-compose.yml` (e.g. `- /volume1/Photos:/folders/photos:ro`) and list it in `.env`:
-  `FOLDERS=Photos=/folders/photos`; then `docker compose up -d`.
+  mount each one read-only in a `docker-compose.override.yml` next to `docker-compose.yml` (an agent update replaces
+  `docker-compose.yml` but leaves the override alone), and list it in `.env`: `FOLDERS=Photos=/folders/photos`; then
+  `docker compose up -d`. The override:
+
+  ```
+  services:
+    hallow-nas-agent:
+      volumes:
+        - /volume1/Photos:/folders/photos:ro
+  ```
 
 ### Settings (`.env` next to its `docker-compose.yml`, see `.env.example`)
 
