@@ -1,4 +1,13 @@
-HALLOW NAS 1.1 - your NAS's health and the Hallow services on it
+HALLOW NAS 1.2 - your NAS's health and the Hallow services on it
+
+WHAT'S NEW IN 1.2  (needs the Hallow NAS agent 1.1 - Phone access > Update the agent to 1.1)
+- GRAPHS: CPU, memory, network and each container's CPU / memory over 24 hours or 7 days, kept on the NAS by the agent.
+- STORAGE: each volume and shared folder - used, free, how fast it grows and "full around <date>"; the warning threshold, shared
+  with your phones. OLD UPDATE COPIES: the backups earlier updates left on the NAS, with their sizes - you choose which to delete,
+  it asks first, and the copy kept for Roll back is never offered.
+- ALERTS: now and the last 7 days, with Acknowledge and Mute (an hour, a day, a week or until unmuted - one alert or all of its
+  kind). Muted alerts are never notified. New: disk full soon, agent not answering.
+- DOCKER: the live log of a container, with search, Copy and Restart (asks first).
 
 WHAT'S NEW IN 1.1
 - PHONE ACCESS: installs and updates the Hallow NAS agent on your NAS (a small container that Hallow NAS for Android talks to - same
@@ -45,8 +54,8 @@ WHAT IT DOES
 
 SAFE BY DESIGN
 - Uses only Windows' own ssh / scp with your key. Every command it sends is checked against a short allow-list first: no
-  "rm -rf", nothing outside the service folders you set, never your .env or data. Nothing on the NAS is deleted except an older
-  phone-app APK, and the dialog says so first.
+  "rm -rf" (except exactly one old update copy you chose), nothing outside the service folders you set, never your .env or data.
+  Nothing on the NAS is deleted except an older phone-app APK and the old update copies you choose, and the dialog says so first.
 
 PRIVACY
 Everything stays on this PC. Other Hallow apps only see counts and states - never your NAS's address, account or folders.

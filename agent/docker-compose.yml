@@ -25,6 +25,10 @@ services:
       VOLUMES: "${VOLUMES:-volume1=/data}"
       # Backup folders (metadata only): kind=/backups/<folder>[:days], mounted below. Empty = none.
       BACKUPS: "${BACKUPS:-}"
+      # 1.1: shared folders measured for Storage (stat only, every FOLDER_HOURS): name=/folders/<x>, each mounted read-only below.
+      FOLDERS: "${FOLDERS:-}"
+      # 1.1: "will be full in N days" alerts from the growth trend (the warning threshold itself is set from the apps)
+      SOON_DAYS: "${SOON_DAYS:-30}"
       # The Hallow services' health pages, as seen from this container.
       SERVICES: "${SERVICES:-places=http://host.docker.internal:8091,assist=http://host.docker.internal:8090}"
       # Behind a Cloudflare Tunnel: count rate limits per real visitor (CF-Connecting-IP), trusted only from Docker networks.
@@ -44,6 +48,8 @@ services:
       - ./config:/config:ro
       # Optional: drive health from smartctl JSON files a host task writes (README: Drive health)
       # - ./smart:/host/smart:ro
+      # Optional (1.1): shared folders for Storage (see FOLDERS above)
+      # - /volume1/Photos:/folders/photos:ro
       # Optional: backup folders (see BACKUPS above)
       # - /volume1/backup/Hallow Keys:/backups/keys:ro
     read_only: true

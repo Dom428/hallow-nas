@@ -1,6 +1,32 @@
 # Hallow NAS - roadmap
 
-## 1.1 (this version)
+## 1.2 (this version) - with the Hallow NAS agent 1.1
+- Agent 1.1: history ring buffers (24 h of 5-minute and 7 days of 1-hour averages: host CPU / memory / network, each running
+  container's CPU / memory) in data/history.json; storage points every 3 hours for 60 days with a straight-line growth trend,
+  "full around" / "threshold around" and SOON_DAYS alerts; optional shared folders (FOLDERS, measured every FOLDER_HOURS, capped);
+  the warning threshold in data/settings.json (GET / PUT /api/settings); the alerts centre (history with keys for 30 days,
+  acknowledge, mute an alert or a kind for 1 h - 366 days or until unmuted, unmute); Hallow service update alerts; logs with
+  timestamps and since; features in /api/status
+- Graphs page (24 h / 7 days, CPU, memory, network, the busiest containers, a table of every container, text summaries)
+- Storage page (volumes and folders with trend, chart and "full around", the shared threshold, an SSH-only fallback) and Old update
+  copies (ls / du over SSH, chosen with checkboxes, a red dialog listing each, rm -rf only of exactly
+  <service>/.hallow-nas/<backup|undone|incoming>-<stamp>, never the Roll back copy, never through a link)
+- Alerts page (now, muted, the last 7 days; Acknowledge / Acknowledge all / Mute menu / Unmute - on the agent for its alerts, in
+  %APPDATA%HallowNASalerts.json for the PC's own), new PC alerts: agent unreachable, a newer agent; muted alerts never notified
+- Docker: the live log (polls since the newest line every 3 s, search, match count, Copy, Restart with its dialog)
+- status.json: alertsNew, alertsMuted, storageFullSoon, fullSoonDays; pipe / menu: graphs, storage, alerts
+- The agent's own release zip (HallowNAS-agent-1.1.zip on the GitHub release, toolsagent-zip.ps1)
+- Cross tests: the PC app against the real agent 1.1 on 127.0.0.1 (agent	estpc-harness.mjs)
+- Hallow NAS for Android 1.1 (its own repo): graphs, storage, alerts centre with notifications through its check-in, live logs
+
+## Not verified yet (1.2, needs the real NAS)
+- The agent 1.1's /proc/1/net/dev inside UGOS's container (which interfaces UGOS names; bonds / bridges), Docker's one-shot stats
+  on UGOS (memory.stat field names on its cgroup version), how long a FOLDERS measurement takes on a real photo library
+- Real Docker's `since` with fractional seconds and `timestamps=1` (tested against the agent's fake Docker only)
+- rm -rf / du -sk of real .hallow-nas copies with Windows' real ssh (tested on the made-up NAS of the stand-ins)
+- Hallow Hub showing alertsNew / storageFullSoon (Hub's own card), tray notifications by hand, the charts with a screen reader
+
+## 1.1
 - The Hallow NAS agent 1.0 (agent\, Node standard library only, in Docker on the NAS, port 8095): pairing with a one-time 8-digit code,
   ECDSA P-256 signed requests with a replay cache and a 60 s window, rate limits, /api/status (host, volumes, drives, containers,
   Hallow services, backups, alerts), container logs with secrets masked, /api/events long-poll (7 days), container actions refused
@@ -48,10 +74,8 @@
 - Tray notifications and the Settings pickers by hand
 
 ## Next
-- Hallow NAS for Android 1.0 (com.hallow.nas) on the agent's API; its Hub status provider and catalog entry
-- The agent's own release zip on GitHub (today it comes inside HallowNAS.exe)
+- Graphs for drives' temperature and the Hallow services' response times
 - Drive health inside the agent without a host task (UGOS may never allow it)
-- Hallow Hub card (see README: Notes for a Hallow Hub card) and Hallow Setup / Updates listing
-- Remove old .hallow-nas backups from the app (today: by hand in UGOS's File Manager)
+- Hallow Hub card (see README: Notes for a Hallow Hub card - Hub's side; Hallow Setup lists NAS already)
 - Hallow Places: an `android-app` bind mount + APP_DIR like the Assist relay, so its phone-app folder is writable without root
 - More Hallow services as they move to the NAS

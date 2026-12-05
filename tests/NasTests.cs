@@ -80,7 +80,7 @@ namespace HallowNAS.Tests
             try
             {
                 Ok(Paths.TestMode && Paths.Dir == Dir && Paths.SshBin.StartsWith(Dir), "test mode is on (settings, known_hosts and the ssh stand-ins are in the temp folder)");
-                Ok(typeof(Program).Assembly.GetName().Version.ToString() == "1.1.0.0" && FileVersion() == "1.1.0.0" && Program.Version == "1.1", "version 1.1 / FileVersion 1.1.0.0");
+                Ok(typeof(Program).Assembly.GetName().Version.ToString() == "1.2.0.0" && FileVersion() == "1.2.0.0" && Program.Version == "1.2", "version 1.2 / FileVersion 1.2.0.0");
                 Safety();
                 ArgParser();
                 ParseProbe();
@@ -95,6 +95,8 @@ namespace HallowNAS.Tests
                 StandIns();
                 EndToEnd();
                 AgentTests();
+                Tests12();
+                AgentCrossTests();
                 StatusPrivacy();
                 PipeRoundTrip();
                 UiSmoke();
@@ -570,8 +572,8 @@ namespace HallowNAS.Tests
             var bad = cmds.Where(x => Allow.Check(x, ctx) != null).ToList();
             var ups = Logged().Where(l => l.StartsWith("scp\t")).Select(l => l.Split('\t')).ToList();
             var badUp = ups.Where(u => Allow.CheckUpload(u[1], ctx) != null || u[2].Split('|').Any(n => Allow.Protected(n))).ToList();
-            Ok(cmds.Count > 0 && bad.Count == 0 && badUp.Count == 0 && !cmds.Any(x => Regex.IsMatch(x, @"\brm\s+-[a-zA-Z]*r")) && !cmds.Any(x => Regex.IsMatch(x, @"'[^']*/\.env'")),
-                what + ": all " + cmds.Count + " commands and " + ups.Count + " uploads were on the allow-list, inside the service folders, never rm -r, never .env" + (bad.Count > 0 ? " - NOT: " + bad[0] : ""));
+            Ok(cmds.Count > 0 && bad.Count == 0 && badUp.Count == 0 && !cmds.Any(x => Regex.IsMatch(x, @"\brm\s+-[a-zA-Z]*r") && !Regex.IsMatch(x, @"^rm -rf -- '[^']+/\.hallow-nas/(backup|undone|incoming)-\d{8}-\d{6}'$")) &&!cmds.Any(x => Regex.IsMatch(x, @"'[^']*/\.env'")),
+                what + ": all " + cmds.Count + " commands and " + ups.Count + " uploads were on the allow-list, inside the service folders, never rm -r (but an old copy in .hallow-nas), never .env" + (bad.Count > 0 ? " - NOT: " + bad[0] : ""));
         }
 
         // ================================================================ family
@@ -606,7 +608,7 @@ namespace HallowNAS.Tests
             {
                 Look.IsLight = light; Program.LoadTheme(Application.Current);
                 foreach (var dc in new[] { DemoCase.Healthy, DemoCase.DriveWarning, DemoCase.ServiceDown, DemoCase.UpdateAvailable })
-                    foreach (var page in new[] { "dashboard", "services", "backups", "settings", "progress", "docker", "phone" })
+                    foreach (var page in new[] { "dashboard", "services", "backups", "settings", "progress", "docker", "phone", "graphs", "storage", "alerts" })
                     {
                         try
                         {

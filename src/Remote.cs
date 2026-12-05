@@ -9,6 +9,9 @@
 //   - never a move of .env, deploy.env, *.env, data, the phone-app folder or Hallow NAS's own .hallow-nas folder; a move never
 //     lands ON one of those names either, so .env files and data volumes are never overwritten
 //   - 1.1: the Hallow NAS agent's folder (Settings > Phone access) is one more service folder; nothing else is added
+//   - 1.2: removing an old copy Hallow NAS itself made: "rm -rf -- '<service folder>/.hallow-nas/<backup|undone|incoming>-<time>'" -
+//     the ONE recursive delete, alone (never chained), only exactly two levels below a service folder, only those names; and its size
+//     ("du -sk --" the same paths, read only). Nothing else can be removed.
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -83,6 +86,8 @@ namespace HallowNAS
             if (string.IsNullOrEmpty(cmd)) return "empty command";
             if (cmd == Probe(c.DockerSudo)) return null;   // the fixed read-only health probe, exactly as written above
             if (cmd.IndexOfAny(new[] { '\n', '\r', ';', '|', '`', '$', '<', '\\', '*', '?', '"' }) >= 0) return "characters that could chain or hide commands";
+            var rm = Regex.Match(cmd, @"^rm -rf -- '([^']+)'$");   // 1.2: an old copy in .hallow-nas - checked before the recursive-delete rule
+            if (rm.Success) return OldCopy(rm.Groups[1].Value, c);
             if (Regex.IsMatch(cmd, @"\brm\s+(-[a-zA-Z]*[rR]|--recursive)", RegexOptions.IgnoreCase)) return "recursive delete";
             var stripped = cmd.Replace(" 2>&1", " ").Replace(" && ", " ");
             if (stripped.Contains("&") || stripped.Contains(">")) return "a redirect or background command";
@@ -106,6 +111,8 @@ namespace HallowNAS
             if (part == (c.SmartSudo ? "sudo -n " : "") + "smartctl --scan 2>&1") return null;
             m = Regex.Match(part, @"^(sudo -n )?smartctl -H -A -i( -d (sat|nvme|scsi|ata|auto))? (/dev/(sd[a-z]{1,2}|nvme\d{1,2}(n\d{1,2})?|sata\d{1,2}|sg\d{1,2})) 2>&1$");
             if (m.Success) return (m.Groups[1].Success != c.SmartSudo) ? "smartctl must match the sudo setting" : null;
+            m = Regex.Match(part, @"^du -sk -- '([^']+)' 2>&1$");
+            if (m.Success) return OldCopy(m.Groups[1].Value, c);
             m = Regex.Match(part, @"^ls -1Ap -- '([^']+)' 2>&1$");
             if (m.Success) return InRoot(m.Groups[1].Value, c, false);
             m = Regex.Match(part, @"^cat -- '([^']+)'( 2>&1)?$");
@@ -137,6 +144,17 @@ namespace HallowNAS
             m = Regex.Match(part, DockerPre + @"volume inspect --format '\{\{ \.Mountpoint \}\}' -- '([^']+)'$");
             if (m.Success) { if (m.Groups[1].Success != c.DockerSudo) return "docker must match the sudo setting"; return c.Volumes.Contains(m.Groups[2].Value) ? null : "only a Hallow service's volume"; }
             return "not on the allow-list: " + (part.Length > 60 ? part.Substring(0, 60) + "..." : part);
+        }
+        // 1.2: <service folder>/.hallow-nas/<backup|undone|incoming>-<yyyyMMdd>-<HHmmss>, nothing else
+        public static readonly Regex OldName = new Regex(@"^(backup|undone|incoming)-\d{8}-\d{6}$");
+        public static string OldCopy(string p, AllowContext c)
+        {
+            var w = InRoot(p, c, true); if (w != null) return w;
+            if (p.EndsWith("/")) return "an old copy is named without a trailing /";
+            var root = RootOf(p, c); if (!c.ServiceDirs.Contains(root)) return "old copies are only in a service folder's " + Ns;
+            var b = Below(p, root);
+            if (b.Length != 2 || b[0] != Ns || !OldName.IsMatch(b[1])) return "only " + Ns + "/backup-, undone- or incoming-<time> can be removed";
+            return null;
         }
         static string InRoot(string p, AllowContext c, bool strictlyBelow)
         {
@@ -199,6 +217,8 @@ namespace HallowNAS
         public static string Logs(string container, int n, bool sudo) { return (sudo ? "sudo -n docker" : "docker") + " logs --tail " + Math.Max(1, Math.Min(500, n)) + " -- " + Q(container) + " 2>&1"; }
         public static string VolumeDir(string volume, bool sudo) { return (sudo ? "sudo -n docker" : "docker") + " volume inspect --format '{{ .Mountpoint }}' -- " + Q(volume); }
         public static string CatLatest(string appDir) { return "cat -- " + Q(appDir + "/latest.json") + " 2>&1"; }
+        public static string Du(string path) { return "du -sk -- " + Q(path) + " 2>&1"; }
+        public static string RmOld(string path) { return "rm -rf -- " + Q(path); }
         public static string RmApk(string appDir, string apk) { return "rm -f -- " + Q(appDir + "/" + apk); }
         public static string SmartScan(bool sudo) { return (sudo ? "sudo -n " : "") + "smartctl --scan 2>&1"; }
         public static string SmartDev(string dev, string type, bool sudo) { return (sudo ? "sudo -n " : "") + "smartctl -H -A -i" + (string.IsNullOrEmpty(type) ? "" : " -d " + type) + " " + dev + " 2>&1"; }

@@ -41,10 +41,13 @@ export function createDocker({ socketPath = '/var/run/docker.sock', allowWrites 
     image: ref => call('GET', `/images/${refPath(ref)}/json`),
     // the registry's manifest digest for an image reference (no pull)
     distribution: ref => call('GET', `/distribution/${refPath(ref)}/json`, { timeout: 20000 }),
-    async logs(id, tail, tty) {
-      const r = await call('GET', `/containers/${enc(id)}/logs?stdout=1&stderr=1&timestamps=0&tail=${tail}`, { raw: true });
+    // 1.1: since (unix seconds, fractional) and timestamps for the live tail
+    async logs(id, tail, tty, { since = null, timestamps = false } = {}) {
+      const r = await call('GET', `/containers/${enc(id)}/logs?stdout=1&stderr=1&timestamps=${timestamps ? 1 : 0}&tail=${tail}${since ? '&since=' + since : ''}`, { raw: true });
       return tty ? r.body.toString('utf8') : demux(r.body);
     },
+    // 1.1: one stats answer, without waiting for a second sample (the history keeps the previous one itself)
+    stats: id => call('GET', `/containers/${enc(id)}/stats?stream=false&one-shot=true`, { timeout: 10000 }),
     start: id => call('POST', `/containers/${enc(id)}/start`),
     stop: id => call('POST', `/containers/${enc(id)}/stop?t=15`, { timeout: 60000 }),
     restart: id => call('POST', `/containers/${enc(id)}/restart?t=15`, { timeout: 60000 }),

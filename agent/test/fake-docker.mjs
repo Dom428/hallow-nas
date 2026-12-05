@@ -10,7 +10,10 @@ let n = 0;
 const rid = () => crypto.randomBytes(32).toString('hex');
 
 export async function fakeDocker() {
-  const state = { containers: new Map(), images: new Map(), tags: new Map(), registry: new Map(), seen: [], logs: new Map(), failStart: new Set(), failPull: false };
+  const state = { containers: new Map(), images: new Map(), tags: new Map(), registry: new Map(), seen: [], logs: new Map(), failStart: new Set(), failPull: false, use: new Map(), counters: new Map() };
+  // 1.1: each log line has a made-up time: 2026-12-01T10:00:00Z + its line number in seconds (for since= and timestamps=1)
+  const LOG_BASE = Date.UTC(2026, 11, 1, 10, 0, 0);
+  const stamp = i => new Date(LOG_BASE + i * 1000).toISOString().replace('Z', '000000Z');
   const img = ref => { const r = ref.includes(':') || ref.startsWith('sha256') ? ref : ref + ':latest'; const id = state.tags.get(r) || (state.images.has(ref) ? ref : null) || [...state.images.keys()].find(k => k === ref || k.startsWith('sha256:' + ref)); return id ? state.images.get(id) : null; };
   const cont = idOrName => [...state.containers.values()].find(c => c.Id === idOrName || c.Id.startsWith(idOrName) || c.Name === '/' + idOrName);
 
@@ -39,6 +42,9 @@ export async function fakeDocker() {
     },
     setRegistry(ref, digest) { state.registry.set(ref, digest); },
     writes: () => state.seen.filter(s => s.method !== 'GET'),
+    // 1.1: a container's made-up use - CPU (percent of the whole NAS) and memory - for its stats answers; a new log line
+    setUse(name, { cpu = 0, memBytes = 0 } = {}) { state.use.set(name, { cpu, memBytes }); },
+    appendLog(name, line) { state.logs.set(name, (state.logs.get(name) || '') + line + '\n'); },
   };
 
   const send = (res, code, obj) => { const b = obj === undefined ? '' : typeof obj === 'string' ? obj : JSON.stringify(obj); res.writeHead(code, { 'Content-Type': 'application/json' }); res.end(b); };
@@ -53,13 +59,24 @@ export async function fakeDocker() {
         return send(res, 200, [...state.containers.values()].map(c => ({ Id: c.Id, Names: [c.Name], Image: c.Config.Image, ImageID: c.Image, State: c.State.Status, Labels: c.Config.Labels,
           Status: c.State.Running ? 'Up 11 days' + (c.State.Health ? ` (${c.State.Health.Status})` : '') : `Exited (${c.State.ExitCode}) 2 hours ago` })));
       }
+      if ((m = /^\/containers\/([^/]+)\/stats$/.exec(p)) && req.method === 'GET') {
+        const c = cont(decodeURIComponent(m[1])); if (!c) return send(res, 404, { message: 'No such container' });
+        const use = state.use.get(c.Name.slice(1)) || { cpu: 1, memBytes: 50 * 1024 * 1024 };
+        const k = state.counters.get(c.Id) || { total: 0, system: 0 };
+        k.system += 4e9; k.total += 4e9 * use.cpu / 100; state.counters.set(c.Id, k);
+        return send(res, 200, { read: '2026-12-01T10:00:00Z', cpu_stats: { cpu_usage: { total_usage: k.total }, system_cpu_usage: k.system, online_cpus: 4 }, precpu_stats: {},
+          memory_stats: { usage: use.memBytes + 4096, limit: 8e9, stats: { inactive_file: 4096 } } });
+      }
       if ((m = /^\/containers\/([^/]+)\/(json|logs|start|stop|restart|rename)$/.exec(p))) {
         const c = cont(decodeURIComponent(m[1])); if (!c) return send(res, 404, { message: 'No such container' });
         if (m[2] === 'json' && req.method === 'GET') return send(res, 200, c);
         if (m[2] === 'logs') {
           const text = state.logs.get(c.Name.slice(1)) || '';
           const tail = Number(u.searchParams.get('tail')) || 100;
-          const lines = text.split('\n').filter(Boolean).slice(-tail).map(l => l + '\n');
+          const since = u.searchParams.get('since'), stamps = u.searchParams.get('timestamps') === '1';
+          let all = text.split('\n').filter(Boolean).map((l, i) => ({ l, i }));
+          if (since) all = all.filter(x => (LOG_BASE + x.i * 1000) / 1000 > Number(since));
+          const lines = all.slice(-tail).map(x => (stamps ? stamp(x.i) + ' ' : '') + x.l + '\n');
           if (c.Config.Tty) { res.writeHead(200); return res.end(lines.join('')); }
           const frames = lines.map((l, i) => { const b = Buffer.from(l); const h = Buffer.alloc(8); h[0] = i % 3 === 2 ? 2 : 1; h.writeUInt32BE(b.length, 4); return Buffer.concat([h, b]); });
           res.writeHead(200, { 'Content-Type': 'application/vnd.docker.multiplexed-stream' }); return res.end(Buffer.concat(frames));

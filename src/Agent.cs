@@ -21,7 +21,7 @@ using System.Text.RegularExpressions;
 namespace HallowNAS
 {
     [DataContract] public class AgentHost { [DataMember(Name = "uptime")] public double? Uptime; [DataMember(Name = "cpu")] public double? Cpu; [DataMember(Name = "mem")] public double? Mem; [DataMember(Name = "temp")] public double? Temp; }
-    [DataContract] public class AgentVolume { [DataMember(Name = "name")] public string Name; [DataMember(Name = "usedBytes")] public long? UsedBytes; [DataMember(Name = "totalBytes")] public long? TotalBytes; }
+    [DataContract] public class AgentVolume { [DataMember(Name = "name")] public string Name; [DataMember(Name = "usedBytes")] public long? UsedBytes; [DataMember(Name = "totalBytes")] public long? TotalBytes; [DataMember(Name = "fullAt")] public string FullAt; [DataMember(Name = "growthBytesPerDay")] public double? GrowthBytesPerDay; }
     [DataContract] public class AgentDrive { [DataMember(Name = "name")] public string Name; [DataMember(Name = "model")] public string Model; [DataMember(Name = "temp")] public int? Temp; [DataMember(Name = "health")] public string Health; }
     [DataContract] public class AgentContainer
     {
@@ -33,10 +33,14 @@ namespace HallowNAS
     }
     [DataContract] public class AgentSvc { [DataMember(Name = "id")] public string Id; [DataMember(Name = "version")] public string Version; [DataMember(Name = "latest")] public string Latest; [DataMember(Name = "healthy")] public bool Healthy; }
     [DataContract] public class AgentBackup { [DataMember(Name = "kind")] public string Kind; [DataMember(Name = "lastWrite")] public string LastWrite; [DataMember(Name = "sizeBytes")] public long? SizeBytes; }
-    [DataContract] public class AgentAlert { [DataMember(Name = "id")] public string Id; [DataMember(Name = "level")] public string Level; [DataMember(Name = "kind")] public string Kind; [DataMember(Name = "text")] public string Text; [DataMember(Name = "since")] public string Since; }
+    [DataContract] public class AgentAlert { [DataMember(Name = "id")] public string Id; [DataMember(Name = "level")] public string Level; [DataMember(Name = "kind")] public string Kind; [DataMember(Name = "text")] public string Text; [DataMember(Name = "since")] public string Since;
+        [DataMember(Name = "key")] public long? Key; [DataMember(Name = "ack")] public AgentAck Ack; [DataMember(Name = "muted")] public bool Muted; }   // 1.2 reads key / ack / muted (agent 1.1)
+    [DataContract] public class AgentAck { [DataMember(Name = "at")] public string At; [DataMember(Name = "by")] public string By; }
     [DataContract] public class AgentStatus
     {
         [DataMember(Name = "agent")] public string Agent; [DataMember(Name = "version")] public string Version; [DataMember(Name = "actions")] public bool Actions;
+        [DataMember(Name = "features")] public string[] Features; [DataMember(Name = "fullPercent")] public int? FullPercent;   // agent 1.1
+        public bool Has(string f) { return Features != null && Features.Contains(f); }
         [DataMember(Name = "host")] public AgentHost Host; [DataMember(Name = "volumes")] public AgentVolume[] Volumes; [DataMember(Name = "drives")] public AgentDrive[] Drives;
         [DataMember(Name = "containers")] public AgentContainer[] Containers; [DataMember(Name = "services")] public AgentSvc[] Services; [DataMember(Name = "backups")] public AgentBackup[] Backups;
         [DataMember(Name = "alerts")] public AgentAlert[] Alerts; [DataMember(Name = "dockerError")] public string DockerError;
@@ -55,7 +59,7 @@ namespace HallowNAS
     public class PairingView { public string Code, Error; public DateTime Expires; public bool FromLog; }
 
     // what one look at the agent found
-    public class AgentReading
+    public partial class AgentReading
     {
         public bool Reachable; public string Version, Error;     // its /healthz on the home network
         public bool HasKey, KeyOk; public string KeyProblem;      // the admin key this PC holds
@@ -66,7 +70,7 @@ namespace HallowNAS
 
     public static class Agent
     {
-        public const string Version = "1.0", Key = "agent", Container = "hallow-nas-agent", DefaultDir = "/volume1/docker/hallow-nas-agent";
+        public const string Version = "1.1", Key = "agent", Container = "hallow-nas-agent", DefaultDir = "/volume1/docker/hallow-nas-agent";
         public const int Port = 8095;
 
         // ================================================================ the agent's files (inside this exe)

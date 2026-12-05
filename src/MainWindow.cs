@@ -2,7 +2,7 @@
 // the Hallow ones first), Services (each Hallow service: container, health, version against its latest release, Update / Roll back /
 // its log; the phone-app update folders), Backups (newest write and size of each backup folder), the job page (an update / rollback
 // step by step, the output when something fails), Settings (connection, services, alerts, tray, look, about). First start: Setup.
-// 1.1: Docker and Phone access (AgentPages.cs).
+// 1.1: Docker and Phone access (AgentPages.cs). 1.2: Graphs, Storage, Alerts and the live log (Pages12.cs).
 // All built in code; colours come from Theme.xaml.
 using System;
 using System.Collections.Generic;
@@ -29,6 +29,7 @@ namespace HallowNAS
             WindowStartupLocation = WindowStartupLocation.CenterScreen;
             soon = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(150) }; soon.Tick += (s, e) => { soon.Stop(); Refresh(); };
             Rebuild();
+            InitTail();
             c.Changed += () => { if (!c.SnapMode) Dispatcher.BeginInvoke(new Action(() => { if (!soon.IsEnabled) soon.Start(); })); };
             Closing += (s, e) =>
             {
@@ -58,6 +59,9 @@ namespace HallowNAS
                 case "backups": body = BackupsPage(); break;
                 case "docker": body = DockerPage(); break;
                 case "phone": body = PhonePage(); break;
+                case "graphs": body = GraphsPage(); break;
+                case "storage": body = StoragePage(); break;
+                case "alerts": body = AlertsPage(); break;
                 case "progress": body = C.Job == null ? ServicesPage() : ProgressPage(); break;
                 case "settings": body = SettingsPage(); break;
                 default: body = C.S.Configured ? DashboardPage() : SetupPage(); break;
@@ -153,8 +157,11 @@ namespace HallowNAS
             tabs.Children.Add(NavItem("dashboard", "Overview", C.AlertsNow.Count > 0 ? C.AlertsNow.Count.ToString() : null));
             var ups = C.R.Services.Count(x => x.UpdateAvailable || x.Phone != null && x.Phone.Newer);
             tabs.Children.Add(NavItem("services", "Services", ups > 0 ? ups.ToString() : null));
+            tabs.Children.Add(NavItem("graphs", "Graphs", null));
+            tabs.Children.Add(NavItem("storage", "Storage", null));
+            tabs.Children.Add(NavItem("alerts", "Alerts", C.NewAlerts > 0 ? C.NewAlerts.ToString() : null));
             tabs.Children.Add(NavItem("docker", "Docker", null));
-            tabs.Children.Add(NavItem("phone", "Phone access", C.R.Agent != null && C.R.Agent.Reachable && C.R.Agent.Behind ? "1" : null));
+            tabs.Children.Add(NavItem("phone", "Phone", C.R.Agent != null && C.R.Agent.Reachable && C.R.Agent.Behind ? "1" : null));
             tabs.Children.Add(NavItem("backups", "Backups", null));
             if (C.Job != null) tabs.Children.Add(NavItem("progress", C.Busy ? "Updating" : "Last job", null));
             Grid.SetColumn(tabs, 1); g.Children.Add(tabs);
@@ -597,7 +604,7 @@ namespace HallowNAS
             sp.Children.Add(Card(AgentSettings()));
             // alerts
             var al = new StackPanel(); al.Children.Add(Ui.Label("Alerts"));
-            al.Children.Add(WrapMuted("In tray mode: one quiet notification for each new thing - never while a game runs (it waits until the game ends)."));
+            al.Children.Add(WrapMuted("In tray mode: one quiet notification for each new thing - never while a game runs (it waits until the game ends). A muted alert (the Alerts page) isn't notified until its mute ends; the threshold is set on the Storage page."));
             al.Children.Add(Ui.Switch("A drive's health warns", S.AlertDrives, on => { S.AlertDrives = on; S.Save(); }));
             al.Children.Add(Ui.Switch("A volume is over " + S.FullPercent + "% full", S.AlertFull, on => { S.AlertFull = on; S.Save(); }));
             al.Children.Add(Ui.Switch("A Hallow service is down", S.AlertDown, on => { S.AlertDown = on; S.Save(); }));

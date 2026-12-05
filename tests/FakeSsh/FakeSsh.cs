@@ -61,6 +61,9 @@ static class FakeSsh
                 continue;
             }
             if (part.StartsWith("cat -- ")) { var f = Map(q[0]); if (!File.Exists(f)) { Console.WriteLine("cat: " + q[0] + ": No such file or directory"); return 1; } Console.Write(File.ReadAllText(f)); continue; }
+            // 1.2: an old .hallow-nas copy - its size, and removing it (inside the made-up NAS folder only, like everything here)
+            if (part.StartsWith("du -sk -- ")) { var d = Map(q[0]); if (!Directory.Exists(d)) { Console.WriteLine("du: cannot access '" + q[0] + "': No such file or directory"); return 1; } long n = 0; foreach (var f in Directory.EnumerateFiles(d, "*", SearchOption.AllDirectories)) n += new FileInfo(f).Length; Console.WriteLine(Math.Max(4, (n + 1023) / 1024) + "\t" + q[0]); continue; }
+            if (part.StartsWith("rm -rf -- ")) { var d = Map(q[0]); if (d.TrimEnd('\\').Length <= Root.TrimEnd('\\').Length + 1) throw new Exception("rm -rf of the made-up NAS itself"); if (Directory.Exists(d)) Directory.Delete(d, true); continue; }
             if (part.StartsWith("rm -f -- ")) { var f = Map(q[0]); if (File.Exists(f)) File.Delete(f); continue; }
             if (part.StartsWith("mv -- "))
             {

@@ -2,8 +2,11 @@
 // the size of each volume (statfs on a folder of that volume), the drives the kernel lists (model, temperature) and their health
 // only where a smartctl JSON file was left for the agent (UGOS doesn't let a container run smartctl), and the backup folders
 // (newest write time and total size - metadata only, no file is opened).
+// 1.1: the network bytes of the NAS's own interfaces (/proc/1/net/dev - the host's network, not the container's) and a CPU / memory
+// sampler of its own for the history (so the graphs' CPU is the average between two looks, whoever else asked in between).
 import fs from 'node:fs';
 import path from 'node:path';
+import { parseNetDev } from './history.js';
 
 const read = f => { try { return fs.readFileSync(f, 'utf8'); } catch { return null; } };
 const list = d => { try { return fs.readdirSync(d); } catch { return []; } };
@@ -96,7 +99,27 @@ export function createHost({ proc = '/host/proc', sys = '/host/sys', volumes = [
       return { kind: b.kind, lastWrite: newest ? new Date(newest).toISOString() : null, sizeBytes: found ? size : null, files, found, staleDays: b.days };
     });
   }
-  return { stats, volumes: vols, drives, backups: backupInfo, now };
+  // the host's network counters: pid 1's view is the host's network namespace (the container's own /proc/net would be its own)
+  function net() {
+    for (const f of [path.join(proc, '1', 'net', 'dev'), path.join(proc, 'net', 'dev')]) { const r = parseNetDev(read(f)); if (r) return r; }
+    return null;
+  }
+  // for the history: CPU since its own last call, memory now, network bytes per second since its own last call
+  function sampler() {
+    let cpu0 = null, net0 = null;
+    return () => {
+      const t = cpuTimes(), n = net(), at = now();
+      let cpu = null, rxBps = null, txBps = null;
+      if (t && cpu0 && t.total > cpu0.total) cpu = Math.max(0, Math.min(100, 100 * (1 - (t.idle - cpu0.idle) / (t.total - cpu0.total))));
+      if (n && net0 && at > net0.at) { const dt = (at - net0.at) / 1000; if (n.rx >= net0.rx && n.tx >= net0.tx) { rxBps = (n.rx - net0.rx) / dt; txBps = (n.tx - net0.tx) / dt; } }
+      if (t) cpu0 = t; if (n) net0 = { ...n, at };
+      const mi = read(path.join(proc, 'meminfo')) || '';
+      const kb = k => { const m = new RegExp('^' + k + ':\\s+(\\d+)', 'm').exec(mi); return m ? Number(m[1]) : null; };
+      const total = kb('MemTotal'), avail = kb('MemAvailable');
+      return { cpu, mem: total && avail !== null ? 100 * (total - avail) / total : null, rxBps, txBps };
+    };
+  }
+  return { stats, volumes: vols, drives, backups: backupInfo, net, sampler, now };
 }
 
 // "volume1=/data,volume2=/host/volume2" -> [{ name, path }]

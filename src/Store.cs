@@ -74,6 +74,7 @@ namespace HallowNAS
         public string AgentKey = "";
         public string AgentPublicUrl = "";
         public bool AlertContainers = true;
+        public bool AgentSeen;                // 1.2: the agent answered once - from then on "it doesn't answer" is an alert
 
         public bool SshReady { get { return !string.IsNullOrWhiteSpace(Host) && !string.IsNullOrWhiteSpace(User) && !string.IsNullOrWhiteSpace(KeyFile); } }
         public bool SmbReady { get { return !string.IsNullOrWhiteSpace(SmbPath); } }

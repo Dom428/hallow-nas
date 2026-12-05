@@ -8,3 +8,5 @@ package/HallowNAS.exe
 agent/data/
 agent/config/
 agent/node_modules/
+# the agent release zip (toolsgent-zip.ps1) - uploaded to the release, not committed
+HallowNAS-agent-*.zip

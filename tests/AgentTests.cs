@@ -164,7 +164,7 @@ namespace HallowNAS.Tests
             Ok(c.Job.Done && !c.Job.Failed && NasHas(AgentDir + "/server.js") && NasHas(AgentDir + "/lib/docker.js") && NasHas(AgentDir + "/Dockerfile") && NasHas(AgentDir + "/.env.example") && !NasHas(AgentDir + "/test") && !NasHas(AgentDir + "/.env"),
                 "Install: the agent's files are in its folder on the NAS (no tests, no .env)" + (c.Job.Failed ? ": " + string.Join(" / ", c.Job.Steps.Where(x => x.State == "failed").Select(x => x.Detail)) : ""));
             Ok(tokenOnNas != null && Regex.IsMatch(tokenOnNas.Trim(), "^[0-9a-f]{64}$") && c.AgentToken == tokenOnNas.Trim() && !File.ReadAllText(Path.Combine(Dir, "settings.json")).Contains(tokenOnNas.Trim()), "the admin key: written to config/admin-token on the NAS, kept on this PC only encrypted (never in settings.json as is)");
-            Ok(DeployedVersion("hallow-nas-agent", "?") == "1.0.0" && c.Job.Steps.Last().Detail.Contains("1.0") && c.R.Agent.Reachable && c.R.Agent.KeyOk, "docker compose up -d --build in its folder, /healthz answers 1.0, and the agent accepts this PC's key");
+            Ok(DeployedVersion("hallow-nas-agent", "?") == Agent.Version + ".0" && c.Job.Steps.Last().Detail.Contains(Agent.Version) && c.R.Agent.Reachable && c.R.Agent.KeyOk, "docker compose up -d --build in its folder, /healthz answers " + Agent.Version + ", and the agent accepts this PC's key");
             Ok(!NasHas(AgentDir + "/.hallow-nas/incoming-" + c.Job.Record.Stamp) && !c.Job.Record.CanRollBack, "a first install leaves no incoming folder and has nothing to roll back to");
             CheckLogged("the agent install");
             // update: .env (and data) stay, the previous files go to backup, Roll back works

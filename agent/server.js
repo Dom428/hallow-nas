@@ -7,6 +7,9 @@
 //   - Docker through the Engine API on the socket (lib/docker.js); read-only unless ALLOW_ACTIONS=true
 //   - the agent itself and the containers in its protected list are never stopped, restarted or updated from here
 //   - container logs are masked for secrets before they leave (lib/redact.js); every action is logged (<data>/actions.log)
+// 1.1: history for the graphs (CPU, memory, network, each container's CPU / memory - 24 h and 7 days, lib/history.js), storage over
+// time with a growth trend, "full around ..." and a warning threshold shared by the PC app and the phones (lib/storage.js), the alerts
+// centre (a history of alerts, acknowledge and mute - lib/alerts.js), and container logs since a time for the live tail.
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -15,9 +18,12 @@ import { WINDOW_MS, canonical, createLimiter, createDevices, createPairing, crea
 import { createDocker, parseRef, recreate } from './lib/docker.js';
 import { createHost, parsePairs, parseBackups } from './lib/host.js';
 import { currentAlerts, createAlertLog } from './lib/alerts.js';
+import { createHistory, containerUse } from './lib/history.js';
+import { createStorage, folderSize } from './lib/storage.js';
 import { redact } from './lib/redact.js';
 
-export const VERSION = '1.0';
+export const VERSION = '1.1';
+export const FEATURES = ['history', 'storage', 'alerts-centre', 'logs-since'];   // 1.1: what this agent can do beyond 1.0
 export const APP = 'Hallow NAS agent';
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const NAME_RE = /^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,127}$/;
@@ -50,6 +56,9 @@ export function config(env = process.env) {
     updateCheckHours: num(env.UPDATE_CHECK_HOURS, 12),
     pollSeconds: Math.max(10, num(env.POLL_SECONDS, 60)),
     fullPercent: num(env.FULL_PERCENT, 90),
+    soonDays: num(env.SOON_DAYS, 30),                       // 1.1: "will be full in N days" alerts
+    folders: parsePairs(env.FOLDERS ?? ''),                  // 1.1: shared folders measured for Storage (name=/folders/<x>, mounted read-only)
+    folderHours: Math.max(1, num(env.FOLDER_HOURS, 6)),
     trustProxy: String(env.TRUST_PROXY || 'cloudflare').toLowerCase(),
     log: env.LOG !== 'off',
     hostname: env.HOSTNAME || '',
@@ -70,6 +79,11 @@ export function createAgent(opts = {}) {
   const pairing = createPairing({ now });
   const replay = createReplayCache({ now });
   const alerts = createAlertLog(cfg.dataDir, { now });
+  const history = createHistory(cfg.dataDir, { now });
+  const storage = createStorage(cfg.dataDir, { now });
+  const hostSample = host.sampler();
+  const lastStats = new Map();           // container id -> its previous Docker stats answer (for CPU between two looks)
+  let folderSizes = new Map(), foldersAt = 0, foldersBusy = false;
   const pairFails = createLimiter({ max: 5, windowMs: 10 * 60000, now });     // wrong codes per address
   const authFails = createLimiter({ max: 30, windowMs: 10 * 60000, now });    // unsigned / bad signatures per address
   const perDevice = createLimiter({ max: opts.deviceLimit ?? 600, windowMs: 10 * 60000, now });   // any request per device
@@ -79,11 +93,15 @@ export function createAgent(opts = {}) {
   const updates = new Map();             // container name -> { updateAvailable, reason, checkedAt }
   const releases = new Map();            // service id -> { latest, at }
   let backupsCache = { at: 0, list: [] };
+  const knownVersions = new Map();       // service id -> the last version its /healthz gave
 
   // ---- small stores in <data>
   const jsonFile = (n, d) => { try { return JSON.parse(fs.readFileSync(path.join(cfg.dataDir, n), 'utf8')); } catch { return d; } };
   const saveJson = (n, v) => { try { const f = path.join(cfg.dataDir, n), t = f + '.tmp'; fs.writeFileSync(t, JSON.stringify(v, null, 1)); fs.renameSync(t, f); } catch { } };
   let userProtected = (jsonFile('protected.json', {}).names || []).filter(n => NAME_RE.test(n));
+  // 1.1: the warning threshold (percent full), set from the PC app or a phone; the .env's FULL_PERCENT until then
+  const okPercent = v => Number.isInteger(v) && v >= 50 && v <= 99;
+  let settings = (() => { const j = jsonFile('settings.json', {}); return { fullPercent: okPercent(j.fullPercent) ? j.fullPercent : cfg.fullPercent }; })();
   const rollbacks = jsonFile('rollback.json', {});   // container -> { image (old image id), ref, at }
   const actionFile = path.join(cfg.dataDir, 'actions.log');
   function logAction(who, action, name, result) {
@@ -161,15 +179,59 @@ export function createAgent(opts = {}) {
     }
     return out;
   }
+  // 1.1: volumes (and shared folders) into the storage history; each volume with its growth and "full around"
+  function volumesWithTrend() {
+    const vols = host.volumes();
+    storage.record(vols.filter(v => v.usedBytes !== null).map(v => ({ ...v, kind: 'volume' })));
+    const tr = new Map(storage.list(settings.fullPercent).filter(i => i.kind === 'volume').map(i => [i.name, i]));
+    return vols.map(v => { const t = tr.get(v.name); return { ...v, fullAt: t?.fullAt ?? null, growthBytesPerDay: t?.growthBytesPerDay ?? null }; });
+  }
+  async function measureFolders(force = false) {
+    if (!cfg.folders.length || foldersBusy || (!force && now() - foldersAt < cfg.folderHours * 3600000)) return;
+    foldersBusy = true;
+    try {
+      const out = new Map();
+      for (const f of cfg.folders) {
+        const r = await folderSize(f.path);
+        let totalBytes = null; try { const s = fs.statfsSync(f.path); totalBytes = s.blocks * s.bsize; } catch { }
+        if (r) out.set(f.name, { name: f.name, kind: 'folder', usedBytes: r.usedBytes, totalBytes, partial: r.partial });
+      }
+      folderSizes = out; foldersAt = now();
+      storage.record([...out.values()]);
+    } finally { foldersBusy = false; }
+  }
+  function storageNow() {
+    const names = new Set([...cfg.volumes.map(v => 'volume:' + v.name), ...cfg.folders.map(f => 'folder:' + f.name)]);
+    return { fullPercent: settings.fullPercent, soonDays: cfg.soonDays, foldersMeasuredAt: foldersAt ? new Date(foldersAt).toISOString() : null, items: storage.list(settings.fullPercent, names) };
+  }
+  // 1.1: one look for the graphs - the NAS's CPU / memory / network and each running container's CPU / memory
+  async function sampleHistory() {
+    const h = hostSample();
+    const conts = [];
+    let raw = []; try { raw = await docker.list(); } catch { }
+    const running = (raw || []).filter(c => (c.State || '') === 'running').slice(0, 60);
+    const seen = new Set();
+    for (const c of running) {
+      seen.add(c.Id);
+      let st = null; try { st = await docker.stats(c.Id); } catch { continue; }
+      const u = containerUse(lastStats.get(c.Id), st); lastStats.set(c.Id, st);
+      conts.push({ name: nameOf(c), cpu: u.cpu, memBytes: u.memBytes });
+    }
+    for (const id of [...lastStats.keys()]) if (!seen.has(id)) lastStats.delete(id);
+    history.sample({ ...h, containers: conts });
+  }
   async function collect() {
     const { list: conts, error } = await containers();
     if (now() - backupsCache.at > 5 * 60000) backupsCache = { at: now(), list: host.backups() };
     const snap = {
-      agent: APP, version: VERSION, time: new Date(now()).toISOString(), actions: cfg.allowActions,
-      host: host.stats(), volumes: host.volumes(), drives: host.drives(), containers: conts, dockerError: error,
+      agent: APP, version: VERSION, features: FEATURES, time: new Date(now()).toISOString(), actions: cfg.allowActions, fullPercent: settings.fullPercent,
+      host: host.stats(), volumes: volumesWithTrend(), drives: host.drives(), containers: conts, dockerError: error,
       services: await services(conts), backups: backupsCache.list.map(b => ({ kind: b.kind, lastWrite: b.lastWrite, sizeBytes: b.sizeBytes, files: b.files, found: b.found, staleDays: b.staleDays })),
     };
-    snap.alerts = alerts.update(currentAlerts({ ...snap, now: now() }, { fullPercent: cfg.fullPercent, stoppedByAgent }));
+    // a service that is down keeps its last known version for the "update available" alert (no clear / raise again around an outage)
+    for (const sv of snap.services) if (sv.version) knownVersions.set(sv.id, sv.version);
+    const forAlerts = { ...snap, services: snap.services.map(sv => ({ ...sv, version: sv.version ?? knownVersions.get(sv.id) ?? null })) };
+    snap.alerts = alerts.update(currentAlerts({ ...forAlerts, now: now() }, { fullPercent: settings.fullPercent, soonDays: cfg.soonDays, stoppedByAgent }));
     return snap;
   }
 
@@ -352,7 +414,10 @@ export function createAgent(opts = {}) {
         const c = (raw || []).find(x => nameOf(x) === name);
         if (!c) return json(res, 404, { error: 'not-found', message: `There's no container called ${name}.` });
         const tail = Math.max(1, Math.min(1000, parseInt(u.searchParams.get('tail') || '200', 10) || 200));
-        let text; try { const ins = await docker.inspect(c.Id); text = await docker.logs(c.Id, tail, !!ins.Config?.Tty); } catch (e) { return json(res, 502, { error: 'docker', message: e.message }); }
+        // 1.1: since=<unix seconds[.fraction]> (only newer lines - the live tail) and timestamps=1 (each line starts with its time)
+        const since = u.searchParams.get('since'), stamps = on(u.searchParams.get('timestamps'));
+        if (since !== null && !/^\d{1,12}(\.\d{1,9})?$/.test(since)) return json(res, 400, { error: 'since', message: 'since is a time in seconds since 1970.' });
+        let text; try { const ins = await docker.inspect(c.Id); text = await docker.logs(c.Id, tail, !!ins.Config?.Tty, { since, timestamps: stamps }); } catch (e) { return json(res, 502, { error: 'docker', message: e.message }); }
         res.writeHead(200, head('text/plain; charset=utf-8'));
         return res.end(redact(text));
       }
@@ -368,6 +433,49 @@ export function createAgent(opts = {}) {
         if (since > alerts.last()) return json(res, 200, { events: alerts.since(0), last: alerts.last(), open: alerts.open(), reset: true });   // the agent's data was reset: start over
         if (!alerts.since(since).length) await alerts.wait(since, cfg.longPollMs ?? 25000);
         return json(res, 200, { events: alerts.since(since), last: alerts.last(), open: alerts.open() });
+      }
+      // 1.1: history for the graphs
+      if (u.pathname === '/api/history' && req.method === 'GET') {
+        const range = u.searchParams.get('range') || '24h';
+        if (range !== '24h' && range !== '7d') return json(res, 400, { error: 'range', message: 'range is 24h or 7d.' });
+        return json(res, 200, history.get(range));
+      }
+      // 1.1: storage over time, and the warning threshold
+      if (u.pathname === '/api/storage' && req.method === 'GET') { volumesWithTrend(); return json(res, 200, storageNow()); }
+      if (u.pathname === '/api/settings') {
+        if (req.method === 'GET') return json(res, 200, { fullPercent: settings.fullPercent, soonDays: cfg.soonDays });
+        if (req.method === 'PUT' || req.method === 'POST') {
+          let b; try { b = JSON.parse(body.toString('utf8') || '{}'); } catch { return json(res, 400, { error: 'json' }); }
+          if (b.fullPercent !== undefined && !okPercent(b.fullPercent)) return json(res, 400, { error: 'fullPercent', message: 'The warning threshold is a whole percent from 50 to 99.' });
+          if (b.fullPercent !== undefined && b.fullPercent !== settings.fullPercent) {
+            settings = { ...settings, fullPercent: b.fullPercent }; saveJson('settings.json', settings);
+            log(`warning threshold set to ${settings.fullPercent}% by ${who.who}`);
+            collect().catch(() => {});   // the alerts follow it
+          }
+          return json(res, 200, { fullPercent: settings.fullPercent, soonDays: cfg.soonDays });
+        }
+      }
+      // 1.1: the alerts centre - shared by the PC app and every phone
+      if (u.pathname === '/api/alerts' && req.method === 'GET') {
+        const days = Math.max(1, Math.min(30, parseInt(u.searchParams.get('days') || '7', 10) || 7));
+        return json(res, 200, alerts.centre(days));
+      }
+      const am = /^\/api\/alerts\/(ack|mute|unmute)$/.exec(u.pathname);
+      if (am && req.method === 'POST') {
+        let b; try { b = JSON.parse(body.toString('utf8') || '{}'); } catch { return json(res, 400, { error: 'json' }); }
+        if (am[1] === 'ack') {
+          if (b.key == null && !b.id && b.all !== true) return json(res, 400, { error: 'target', message: 'Say which alert: key, id or all.' });
+          const n = alerts.ack({ key: b.key ?? null, id: b.id ? String(b.id) : null, all: b.all === true }, who.who);
+          return json(res, 200, { ok: true, acked: n });
+        }
+        if (am[1] === 'mute') {
+          const m = alerts.mute(b.target, b.hours ?? null, who.who);
+          if (!m) return json(res, 400, { error: 'target', message: 'Mute an alert id or kind:<kind> for 1 to 8784 hours (or without hours until unmuted).' });
+          log(`alerts: ${b.target} muted ${b.hours ? 'for ' + b.hours + ' h' : 'until unmuted'} by ${who.who}`);
+          return json(res, 200, { ok: true, mutes: m });
+        }
+        const ok = alerts.unmute(b.target);
+        return ok ? json(res, 200, { ok: true, mutes: alerts.mutes() }) : json(res, 404, { error: 'not-muted' });
       }
       if (u.pathname === '/api/protected') {
         if (req.method === 'GET') return json(res, 200, { protected: protectedNames(), fixed: [...new Set([cfg.selfName, ...cfg.protected])], user: userProtected });
@@ -408,15 +516,16 @@ export function createAgent(opts = {}) {
 
   // ---- the background look (alerts -> events) and the image update checks
   let pollTimer = null, checkTimer = null;
-  const poll = () => collect().catch(e => log('poll error:', e.message));
+  const poll = () => Promise.all([collect().catch(e => log('poll error:', e.message)), sampleHistory().catch(e => log('history error:', e.message))])
+    .then(() => { measureFolders().catch(e => log('folder sizes:', e.message)); });
   function startTimers() {
     pollTimer = setInterval(poll, cfg.pollSeconds * 1000); pollTimer.unref?.();
     if (cfg.updateCheckHours > 0) { checkTimer = setInterval(() => checkAll().catch(() => {}), cfg.updateCheckHours * 3600000); checkTimer.unref?.(); }
   }
-  server.on('close', () => { clearInterval(pollTimer); clearInterval(checkTimer); alerts.wake(); devices.flush(); });
+  server.on('close', () => { clearInterval(pollTimer); clearInterval(checkTimer); alerts.wake(); devices.flush(); history.flush(); });
 
   return {
-    server, cfg, devices, pairing, alerts, collect, poll, checkAll, act,
+    server, cfg, devices, pairing, alerts, history, storage, collect, poll, checkAll, act, sampleHistory, measureFolders, storageNow,
     newCode() { const c = pairing.make(); say(`Hallow NAS agent: pairing code ${c.code} (valid 10 minutes, until ${c.expiresAt}) - type it in Hallow NAS for Android.`); return c; },
     listen(port = cfg.port, h = cfg.host) { return new Promise(r => server.listen(port, h, () => { if (opts.timers !== false) startTimers(); r(server.address().port); })); },
     close: () => new Promise(r => { alerts.wake(); server.close(() => r()); server.closeAllConnections?.(); }),

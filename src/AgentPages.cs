@@ -48,7 +48,7 @@ namespace HallowNAS
                 card.Children.Add(Ui.Label("Containers" + (list.Count > 0 ? "  ·  " + list.Count(x => x.Running) + " of " + list.Count + " running" : "")));
                 if (!string.IsNullOrEmpty(C.R.Agent.Status.DockerError)) card.Children.Add(WrapMuted("Docker didn't answer the agent: " + C.R.Agent.Status.DockerError));
                 else if (list.Count == 0) card.Children.Add(WrapMuted("No containers."));
-                foreach (var c in list) card.Children.Add(DockerRow(c));
+                foreach (var c in list) { card.Children.Add(DockerRow(c)); if (C.Tail != null && C.Tail.Name == c.Name) card.Children.Add(LogCard()); }
             }
             else if (C.R.Probe != null && C.R.Probe.Containers.Count > 0)
             {
@@ -75,7 +75,8 @@ namespace HallowNAS
             else
             {
                 var name = c.Name;
-                var lg = Ui.Ghost(C.LogsShown.ContainsKey("c:" + name) ? "Hide logs" : "Logs", "The last 200 lines (secrets masked by the agent)", () => C.ContainerLogs(name)); right.Children.Add(lg);
+                bool open = C.Tail != null && C.Tail.Name == name;
+                var lg = Ui.Ghost(open ? "Hide log" : "Logs", "Its log - live, with search and Copy (secrets masked by the agent)", () => { if (open) C.CloseLogs(); else C.OpenLogs(name); }); AName(lg, (open ? "Hide the log of " : "Show the log of ") + name); right.Children.Add(lg);
                 var more = Ui.IconBtn("More", "Start, stop, restart, image update ...", null); AName(more, "More for " + name); more.Margin = new Thickness(4, 0, 0, 0);
                 var menu = ActionsMenu(c); more.Click += (s, e) => { menu.PlacementTarget = more; menu.Placement = PlacementMode.Bottom; menu.IsOpen = true; };
                 right.Children.Add(more);
@@ -94,7 +95,6 @@ namespace HallowNAS
             var sub = Muted(c.Image + "  ·  " + System.Text.RegularExpressions.Regex.Replace(c.Status ?? c.State ?? "", @"\s*\((healthy|unhealthy|health: starting)\)", "")); left.Children.Add(sub);
             dp.Children.Add(left);
             box.Children.Add(dp);
-            string logs; if (C.LogsShown.TryGetValue("c:" + c.Name, out logs)) box.Children.Add(new TextBox { Text = logs, Style = Ui.St("Code"), Height = 200, Margin = new Thickness(24, 4, 0, 8), TextWrapping = TextWrapping.NoWrap });
             return box;
         }
         // the ⋯ menu: what can be done to this container now (greyed out with the reason when it can't)

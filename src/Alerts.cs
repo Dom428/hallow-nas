@@ -29,7 +29,7 @@ namespace HallowNAS
         }
     }
 
-    public class Alert { public string Key, Kind, Text; public bool Red, Notify = true; }
+    public class Alert { public string Key, Kind, Text; public bool Red, Notify = true; public string Level, AckBy; public DateTime? AckAt, Since; public bool Muted; public long? AgentKey; public string AgentId, AgentKind; }   // 1.2: the alerts centre adds Level .. AgentKey
 
     public static class Alerts
     {
@@ -66,7 +66,8 @@ namespace HallowNAS
                 switch (x.Kind)
                 {
                     case "container": kind = "container"; break;
-                    case "update": kind = "image"; break;
+                    case "update": kind = x.Id.StartsWith("update:service:") ? null : "image"; break;   // 1.2: Hallow service updates: Hallow NAS has its own
+                    case "storage": kind = "full"; break;                                                    // 1.2: full soon at the growth rate (agent 1.1)
                     case "volume": kind = sshReached ? null : "full"; break;
                     case "drive": kind = sshReached ? null : "drive"; break;
                     case "service": kind = sshReached ? null : "down"; break;
@@ -76,14 +77,17 @@ namespace HallowNAS
                 if (kind == null || have.Any(h => h.Key == "agent:" + x.Id)) continue;
                 var parts = x.Id.Split(':');   // a Hallow service's container that Hallow NAS already says is down: told once
                 if (kind == "container" && parts.Length > 1 && s.Services.Any(sv => sv.Container == parts[1] && have.Any(h => h.Key == "down:" + sv.Key))) continue;
-                l.Add(new Alert { Key = "agent:" + x.Id, Kind = kind, Red = x.Level == "critical", Notify = kind != "backup", Text = x.Text });
+                DateTime ackAt = DateTime.MinValue; var acked = x.Ack != null && DateTime.TryParse(x.Ack.At ?? "", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AdjustToUniversal | System.Globalization.DateTimeStyles.AssumeUniversal, out ackAt);
+                DateTime since; var hasSince = DateTime.TryParse(x.Since ?? "", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AdjustToUniversal | System.Globalization.DateTimeStyles.AssumeUniversal, out since);
+                l.Add(new Alert { Key = "agent:" + x.Id, Kind = kind, Red = x.Level == "critical", Notify = kind != "backup" && !x.Muted, Text = x.Text, Level = x.Level, Muted = x.Muted, AgentKey = x.Key, AgentId = x.Id, AgentKind = x.Kind,
+                    AckAt = acked ? ackAt : (DateTime?)null, AckBy = acked ? x.Ack.By : null, Since = hasSince ? since : (DateTime?)null });   // 1.2: ack / mute from the agent
             }
             return l;
         }
         public static string DriveName(DriveInfo2 d) { return string.IsNullOrEmpty(d.Model) ? d.Device.Replace("/dev/", "") : d.Model + " (" + d.Device.Replace("/dev/", "") + ")"; }
         public static bool KindOn(NasSettings s, string kind)
         {
-            switch (kind) { case "drive": return s.AlertDrives; case "full": return s.AlertFull; case "down": return s.AlertDown; case "update": case "image": return s.AlertUpdates; case "container": return s.AlertContainers; }
+            switch (kind) { case "drive": return s.AlertDrives; case "full": return s.AlertFull; case "down": return s.AlertDown; case "update": case "image": return s.AlertUpdates; case "container": return s.AlertContainers; case "agent": return s.AlertDown; }
             return false;
         }
         // the tray text for alerts that weren't announced yet (null = nothing new). While a game runs nothing is said and nothing is

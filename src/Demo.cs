@@ -11,7 +11,7 @@ namespace HallowNAS
 
     public class DemoRunner : IRunner
     {
-        public DemoCase Case; public readonly List<string> Commands = new List<string>();
+        public DemoCase Case; public readonly List<string> Commands = new List<string>(); public readonly HashSet<string> Removed = new HashSet<string>();
         public DemoRunner(DemoCase c) { Case = c; }
         public ProcResult Run(string exe, IList<string> args, int timeoutMs)
         {
@@ -23,6 +23,15 @@ namespace HallowNAS
             if (cmd.Contains("smartctl --scan")) return new ProcResult { Exit = 0, Out = "/dev/sata1 -d sat # /dev/sata1 [SAT], ATA device\n/dev/sata2 -d sat # /dev/sata2 [SAT], ATA device\n/dev/nvme0 -d nvme # /dev/nvme0, NVMe device\n" };
             if (cmd.Contains("smartctl -H")) return new ProcResult { Exit = 0, Out = Demo.SmartText(cmd, Case) };
             if (cmd.StartsWith("cat -- ")) return new ProcResult { Exit = 0, Out = "{\"platform\":\"android\",\"version\":\"" + (cmd.Contains("assist") ? "1.3" : Case == DemoCase.UpdateAvailable ? "1.1" : "1.2") + "\",\"file\":\"x.apk\"}" };
+            // 1.2: the old copies in .hallow-nas (Storage) - made-up folder names and sizes; a deleted one is gone from the next list
+            if (cmd.StartsWith("ls -1Ap") && cmd.Contains("/.hallow-nas'"))
+            {
+                if (cmd.Contains("hallow-places")) return new ProcResult { Exit = 0, Out = string.Join("", new[] { "backup-20261115-090200/", "backup-20261201-140512/", "incoming-20261201-140512/", "undone-20261120-101500/", "notes.txt" }.Where(x => !Removed.Any(r => x.StartsWith(r))).Select(x => x + "\n")) };
+                if (cmd.Contains("hallow-nas-agent")) return new ProcResult { Exit = 0, Out = Removed.Contains("backup-20261128-183000") ? "" : "backup-20261128-183000/\n" };
+                return new ProcResult { Exit = 2, Err = "ls: cannot access 'x': No such file or directory\n" };
+            }
+            if (cmd.StartsWith("du -sk -- ")) { var n = cmd.Contains("incoming") ? 412 : cmd.Contains("undone") ? 1840 : cmd.Contains("agent") ? 96 : cmd.Contains("20261115") ? 1792 : 1836; return new ProcResult { Exit = 0, Out = n * 1024 + "\t" + cmd.Substring(10).Replace(" 2>&1", "").Trim('\'') + "\n" }; }
+            if (cmd.StartsWith("rm -rf -- ")) { var m = System.Text.RegularExpressions.Regex.Match(cmd, @"/([a-z]+-\d{8}-\d{6})'$"); if (m.Success) Removed.Add(m.Groups[1].Value); return new ProcResult { Exit = 0 }; }
             if (cmd.StartsWith("ls -1Ap")) return new ProcResult { Exit = 0, Out = cmd.Contains("backup-") ? "Dockerfile\ndocker-compose.yml\nlib/\npackage.json\npublic/\nserver.js\n" : cmd.Contains("android-app") || cmd.Contains("/app'") ? "latest.json\nHallowAssist-1.3.apk\n" : ".env\n.hallow-nas/\nDockerfile\ndocker-compose.yml\nlib/\npackage.json\npublic/\nserver.js\n" };
             if (cmd.Contains("docker logs")) return new ProcResult { Exit = 0, Out = Demo.LogText };
             if (cmd.Contains("compose up")) return new ProcResult { Exit = 0, Out = " Container hallow-places  Recreated\n Container hallow-places  Started\n" };
@@ -46,16 +55,27 @@ namespace HallowNAS
         public string Download(string url, string file) { return "Not in --snap."; }
         // 1.1: the made-up Hallow NAS agent (its /healthz is a Get above-style answer here too)
         public bool AgentInstalled = true, AgentActions = true; public string AgentVersion = Agent.Version;
+        public bool Muted; public int FullPercent = 90; public readonly List<string> Sent = new List<string>();   // 1.2
         public string Send(string method, string url, IDictionary<string, string> headers, byte[] body, int timeoutMs, out int status)
         {
             status = 200;
             if (!AgentInstalled) { status = -1; return null; }
             var p = url.Substring(url.IndexOf('/', 8));
-            if (p == "/api/status") return Demo.AgentStatusJson(Case, AgentActions, AgentVersion);
+            if (p == "/api/status") return Demo.AgentStatusJson(Case, AgentActions, AgentVersion, Muted, FullPercent);
             if (p == "/api/devices") return "{\"devices\":[{\"id\":\"d01\",\"name\":\"Pixel 9\",\"pairedAt\":\"2026-11-28T18:20:00.000Z\",\"lastSeen\":\"2026-12-01T13:58:00.000Z\"},{\"id\":\"d02\",\"name\":\"Galaxy Tab S9\",\"pairedAt\":\"2026-11-30T09:12:00.000Z\",\"lastSeen\":\"2026-11-30T21:40:00.000Z\"}]}";
             if (p == "/api/protected") return "{\"protected\":[\"hallow-nas-agent\",\"cloudflared\",\"dns-filter\"],\"fixed\":[\"hallow-nas-agent\",\"cloudflared\"],\"user\":[\"dns-filter\"]}";
             if (p == "/api/pair-code") return "{\"code\":\"48210937\",\"expiresAt\":\"" + Demo.Today.AddMinutes(10).ToString("yyyy-MM-ddTHH:mm:ss.000Z") + "\",\"ttlSeconds\":600}";
-            if (p.Contains("/logs")) return Demo.MediaLog;
+            if (p.Contains("/logs")) return p.Contains("timestamps=1") ? (p.Contains("since=") ? "" : Demo12.StampedLog(p.Contains("tail=200") ? 60 : 60)) : Demo.MediaLog;
+            // 1.2: what the agent 1.1 adds
+            if (p.StartsWith("/api/history")) return Demo12.History(p.Contains("range=7d") ? "7d" : "24h", Case);
+            if (p == "/api/storage") return Demo12.Storage(Case, FullPercent);
+            if (p.StartsWith("/api/alerts?")) return Demo12.Centre(Case, Muted);
+            if (p == "/api/settings")
+            {
+                var b = body == null ? "" : System.Text.Encoding.UTF8.GetString(body); Sent.Add(method + " " + p + " " + b);
+                var m = System.Text.RegularExpressions.Regex.Match(b, "\"fullPercent\":(\\d+)"); if (method == "PUT" && m.Success) FullPercent = int.Parse(m.Groups[1].Value);
+                return "{\"fullPercent\":" + FullPercent + ",\"soonDays\":30}"; }
+            if (p.StartsWith("/api/alerts/")) { Sent.Add(method + " " + p + " " + (body == null ? "" : System.Text.Encoding.UTF8.GetString(body))); return "{\"ok\":true,\"acked\":1}"; }
             if (p.StartsWith("/api/containers/")) return "{\"ok\":true,\"updateAvailable\":false}";
             status = 404; return "{\"error\":\"not-found\"}";
         }
@@ -109,8 +129,10 @@ namespace HallowNAS
             return "{\"tag_name\":\"" + tag + "\",\"body\":\"\",\"assets\":[{\"name\":\"Release-" + tag + ".zip\",\"browser_download_url\":\"https://github.com/example/" + tag + ".zip\",\"digest\":\"sha256:00\",\"size\":81234}]}";
         }
         // the made-up agent's /api/status (the shape the phone app reads, too)
-        public static string AgentStatusJson(DemoCase c, bool actions, string version)
+        public static string AgentStatusJson(DemoCase c, bool actions, string version) { return AgentStatusJson(c, actions, version, false, 90); }
+        public static string AgentStatusJson(DemoCase c, bool actions, string version, bool muted, int fullPercent)
         {
+            bool v11 = Parse.Ver(version) >= Parse.Ver("1.1");
             Func<string, string, string, string, bool?, bool, bool, string, string> ct = (name, image, state, health, upd, prot, rb, status) =>
                 "{\"name\":\"" + name + "\",\"image\":\"" + image + "\",\"state\":\"" + state + "\",\"health\":" + (health == null ? "null" : "\"" + health + "\"") + ",\"startedAt\":\"2026-11-18T10:04:00Z\",\"hallow\":" + (name.StartsWith("hallow") ? "true" : "false") +
                 ",\"updateAvailable\":" + (upd == null ? "null" : upd.Value ? "true" : "false") + ",\"status\":\"" + status + "\",\"protected\":" + (prot ? "true" : "false") + ",\"self\":" + (name == "hallow-nas-agent" ? "true" : "false") + ",\"canRollback\":" + (rb ? "true" : "false") + "}";
@@ -126,7 +148,8 @@ namespace HallowNAS
             var alerts = new List<string> { "{\"id\":\"update:media-server\",\"level\":\"info\",\"kind\":\"update\",\"text\":\"A newer example/media:10.9 image is available for media-server.\",\"since\":\"2026-12-01T06:00:00.000Z\"}" };
             if (c == DemoCase.DriveWarning) alerts.Add("{\"id\":\"container:media-server:unhealthy\",\"level\":\"warning\",\"kind\":\"container\",\"text\":\"media-server is unhealthy (its own health check fails).\",\"since\":\"2026-12-01T12:40:00.000Z\"}");
             if (c == DemoCase.ServiceDown) alerts.Add("{\"id\":\"container:hallow-assist:exited\",\"level\":\"critical\",\"kind\":\"container\",\"text\":\"hallow-assist stopped unexpectedly (exit code 1).\",\"since\":\"2026-12-01T12:05:00.000Z\"}");
-            return "{\"agent\":\"Hallow NAS agent\",\"version\":\"" + version + "\",\"actions\":" + (actions ? "true" : "false") + ",\"host\":{\"uptime\":1123200,\"cpu\":21,\"mem\":38,\"temp\":51.5},\"volumes\":[],\"drives\":[],\"containers\":[" + string.Join(",", list) + "],\"services\":[],\"backups\":[],\"alerts\":[" + string.Join(",", alerts) + "]}";
+            if (v11) alerts = Demo12.OpenAlerts(c, muted);   // the agent 1.1: with keys, acknowledgements and mutes
+            return "{\"agent\":\"Hallow NAS agent\",\"version\":\"" + version + "\",\"actions\":" + (actions ? "true" : "false") + (v11 ? ",\"features\":[\"history\",\"storage\",\"alerts-centre\",\"logs-since\"],\"fullPercent\":" + fullPercent : "") + ",\"host\":{\"uptime\":1123200,\"cpu\":21,\"mem\":38,\"temp\":51.5},\"volumes\":[],\"drives\":[],\"containers\":[" + string.Join(",", list) + "],\"services\":[],\"backups\":[],\"alerts\":[" + string.Join(",", alerts) + "]}";
         }
         public const string MediaLog = "[made up] media-server 10.9 starting\n[made up] scanning library: 1,204 items\n[made up] DB_PASSWORD=[hidden]\n[made up] web interface on port 8096\n[made up] transcoder ready (2 threads)\n";
         public const string LogText = "Hallow Places 1.3 starting\nError: Cannot find module '/app/lib/phone.js'\n    at Module._resolveFilename (node:internal/modules/cjs/loader:1225:15)\nNode.js v22.11.0\n";

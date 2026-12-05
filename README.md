@@ -6,6 +6,28 @@ pipe, `status.json` (counts and states only), crash reports that stay on this PC
 
 Made for a UGREEN NAS (UGOS Pro), and works with any NAS or Linux box that has SSH, `df` and Docker.
 
+## What's new in 1.2
+
+Needs the **Hallow NAS agent 1.1** (it comes inside the app - *Phone access > Update the agent to 1.1*; see "Updating the agent").
+
+- **Graphs**: CPU, memory and network of the NAS, and each container's CPU and memory, over the last 24 hours (5-minute averages) or
+  7 days (hourly) - kept on the NAS by the agent in a small ring buffer, so they're there even when this PC was off. Every chart has
+  a legend with its numbers in words (now, average, peak) and a table of every container.
+- **Storage**: each volume and, if you like, each shared folder (`FOLDERS` in the agent's `.env`): used, free, how fast it grows and
+  **"full around <date>"** from the last 30 days, with a 30-day chart. The **warning threshold** (70-95%) is set here and shared with
+  the agent and your phones. A volume that will be full within 30 days (`SOON_DAYS`) raises an alert.
+- **Old update copies**: Storage lists the copies earlier updates and rollbacks left in each service's `.hallow-nas` folder
+  (`backup-`, `undone-`, `incoming-<time>`) with their sizes. You choose which to delete; a red dialog lists each folder first.
+  The copy kept for *Roll back* is never offered, and nothing else is ever deleted (the allow-list only accepts exactly those folders).
+- **Alerts**: what needs a look now (with since when), the last 7 days, **Acknowledge** (seen - not "new" any more), **Mute** (this alert
+  or every alert of its kind, for an hour / a day / a week / until unmuted) and Unmute. The agent's alerts are acknowledged and muted
+  on the agent, so your phones agree; the PC's own ones (over SSH) on this PC. Muted alerts are never notified. New alerts: disk full
+  soon, agent unreachable, a newer agent or Hallow service.
+- **Live container logs** on the Docker page: the log follows along every few seconds (only the new lines), with search, match count,
+  **Copy** (the lines shown) and Restart (asks first, as before).
+- `status.json` and the pipe: `alertsNew`, `alertsMuted`, `storageFullSoon`, `fullSoonDays` (counts), and Graphs / Storage / Alerts
+  in `open` and the menu.
+
 ## What's new in 1.1
 
 - **Phone access**: installs and updates the new **Hallow NAS agent** on the NAS (the same SSH path and allow-list as the services,
@@ -157,13 +179,24 @@ npm packages, like Hallow Places) in its own Docker container on the NAS. Its co
   key is written to `config/admin-token`, then `docker compose up -d --build` and its `/healthz` on port 8095. The dialog lists every
   change first. Later versions: *Update the agent to x.y* (the previous files are kept in `.hallow-nas/backup-<time>`, *Roll back* puts
   them back). `.env` is never copied, moved or overwritten; `data` (paired phones, alerts) stays.
-- **By hand:** copy the `agent` folder (without `test`) to the NAS, then in that folder
+- **By hand:** download `HallowNAS-agent-<version>.zip` from the release (it's the `agent` folder without its tests), unzip it to
+  `/volume1/docker/hallow-nas-agent` on the NAS (or copy this repo's `agent` folder without `test`), then in that folder
 
   ```
   mkdir -p config && head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n' > config/admin-token   # only if you want admin calls
   docker compose up -d --build
   docker logs hallow-nas-agent      # the one-time pairing code (10 minutes)
   ```
+
+### Updating the agent
+
+- **From the PC app:** *Phone access > Update the agent to x.y* - the dialog lists what's replaced; `.env`, `config` (the admin key)
+  and `data` (paired phones, alerts, history) stay; the previous version is kept for *Roll back*.
+- **By hand:** unzip `HallowNAS-agent-<version>.zip` over the agent's folder on the NAS (keep your `.env`, `config` and `data`), then
+  `docker compose up -d --build` in that folder. `http://<NAS>:8095/healthz` should answer the new version.
+- 1.1 keeps its history in `data/history.json` and `data/storage.json` (a few hundred KB). Optional: shared folders on Storage -
+  mount each one read-only in `docker-compose.yml` (e.g. `- /volume1/Photos:/folders/photos:ro`) and list it in `.env`:
+  `FOLDERS=Photos=/folders/photos`; then `docker compose up -d`.
 
 ### Settings (`.env` next to its `docker-compose.yml`, see `.env.example`)
 
@@ -175,6 +208,9 @@ npm packages, like Hallow Places) in its own Docker container on the NAS. Its co
 | `VOLUMES` | `volume1=/data` | Volumes shown: `name=a folder inside the container on that volume`. |
 | `BACKUPS` | (none) | `kind=/backups/<folder>[:days]` - newest write time and size of each (mount them read-only). |
 | `SERVICES` | Places and the Assist relay on `host.docker.internal` | The Hallow services' `/healthz`. |
+| `FOLDERS` | (none) | 1.1: shared folders on Storage: `name=/folders/<folder>` (mount them read-only). Measured every `FOLDER_HOURS` (6). |
+| `SOON_DAYS` | `30` | 1.1: an alert when a volume will be full within this many days at its growth rate. |
+| `FULL_PERCENT` | `90` | 1.1: the first warning threshold; after that it's set from the PC app or a phone. |
 
 #### Container actions (opt-in)
 
@@ -239,7 +275,25 @@ requests per phone per 10 minutes, 30 actions per phone per 10 minutes (429).
 | `GET /api/protected` | `{protected, fixed, user}` |
 | `DELETE /api/devices/<own id>` (or `POST .../revoke`) | a phone removing itself |
 
-In `/api/status`: `host.uptime` in seconds, `cpu` and `mem` in percent, `temp` in °C (or null); `startedAt` and `lastWrite` ISO times.
+**Agent 1.1 adds** (`/api/status` then has `"version": "1.1"` and `features: ["history", "storage", "alerts-centre", "logs-since"]`; a
+client checks `features` before using these, so a 1.0 agent simply shows "update the agent"):
+
+| Call | Answer |
+|---|---|
+| `GET /api/history?range=24h` | `7d` | `{range, stepSeconds: 300 | 3600, times: [unix ms...], host: {cpu: [...], mem: [...], rxBps: [...], txBps: [...]}, containers: [{name, cpu: [...], memBytes: [...]}]}` - 288 five-minute or 168 one-hour averages, oldest first, one value per time (`null` = nothing seen then). `cpu` / `mem` in percent of the whole NAS, `rxBps` / `txBps` bytes per second of the NAS's own network interfaces, a container's `cpu` in percent of the whole NAS and `memBytes` without the page cache. Running containers only. |
+| `GET /api/storage` | `{fullPercent, soonDays, foldersMeasuredAt, items: [{name, kind: "volume" | "folder", usedBytes, totalBytes, percent, growthBytesPerDay, fullAt, warnAt, partial, measuredAt, points: [[unix ms, usedBytes]...]}]}` - one point per 3 hours, the last 30 days; `fullAt` / `warnAt` (ISO, or `null` = not filling up, under 16 MB a day, more than 5 years away, or less than 2 days / 4 points of history) from a straight-line fit of those 30 days. Folders (`FOLDERS`) are measured with `stat` every `FOLDER_HOURS`; `partial` = stopped at 500 000 entries or a minute. |
+| `GET /api/settings` / `PUT /api/settings` `{"fullPercent": 50..99}` | `{fullPercent, soonDays}` - the warning threshold, shared by the PC app and the phones (`data/settings.json`; `FULL_PERCENT` is only its first value). 400 `fullPercent` for anything but a whole number 50-99. |
+| `GET /api/alerts?days=7` (1-30) | `{open: [alert + {key, ack, muted}], history: [{key, id, level, kind, text, since, cleared, ack, open, muted}] (newest first), mutes: [{target, until, by, at}]}` |
+| `POST /api/alerts/ack` `{"key": 12}` | `{"id": "container:media:exited"}` | `{"all": true}` | `{ok, acked: n}` - acknowledged = seen: it stays listed but isn't new any more (`ack: {at, by}`) |
+| `POST /api/alerts/mute` `{"target": "<alert id>" | "kind:<kind>", "hours": 1..8784}` (no `hours` = until unmuted) | `{ok, mutes}` - a muted alert is still listed and kept in the history; raised events and open alerts carry `muted: true` and the apps don't notify it |
+| `POST /api/alerts/unmute` `{"target": ...}` | `{ok, mutes}`; 404 `not-muted` |
+| `GET /api/containers/<name>/logs?tail=200&timestamps=1&since=<unix seconds[.fraction]>` | only the lines newer than `since`, each starting with its RFC 3339 time (`2026-12-01T10:00:02.000000000Z ...`) when `timestamps=1` - the live tail asks every few seconds with the newest time it has |
+
+Each occurrence of an alert has a `key` (the id of the event that raised it); the history keeps 30 days (500 at most). Kinds now also
+`storage` (`storage:volume1:soon`: full within `SOON_DAYS` at its growth rate) and `update:service:<id>` (a Hallow service's newer
+release, info). Raised events' `alert` has `key` and `muted`. Phones and the PC app can acknowledge, mute and set the threshold.
+
+In `/api/status`: (1.1: `features`, `fullPercent`, each volume's `fullAt` and `growthBytesPerDay`, each alert's `key`, `ack`, `muted`) `host.uptime` in seconds, `cpu` and `mem` in percent, `temp` in °C (or null); `startedAt` and `lastWrite` ISO times.
 Containers also carry `id, status, exitCode, oomKilled, protected, self, canRollback, composeProject`; `actions` says whether
 `ALLOW_ACTIONS` is on. Alert levels are `info` (an image update), `warning`, `critical`; kinds `volume`, `drive`, `container`,
 `service`, `backup`, `update`; ids are stable (`volume:volume1`, `drive:sdb:warning`, `container:media:exited`, `service:places:down`,
@@ -259,11 +313,11 @@ ttlSeconds}`), `PUT /api/protected` (`{"names": [...]}`) and `GET /api/actions` 
   `known_hosts`, written only after you trusted the fingerprint.
 - **An allow-list for every remote command**, checked on the finished command text before ssh starts (`src\Remote.cs`): the
   read-only health probe, `smartctl` via `sudo -n`, `ls`, `cat latest.json`, `mkdir -p`, `mv`, `rmdir` (empty folders only),
-  `rm -f` of one older phone-app APK, `docker compose up -d --build` right after `cd` into a service folder, `docker logs`,
-  `docker volume inspect`. No `rm -r` / `rm -rf`, no pipes, redirects, `;` or `$( )`; every path is a plain absolute path inside the
+  `rm -f` of one older phone-app APK, `du -sk` and `rm -rf` of exactly one old copy (1.2: `<service folder>/.hallow-nas/backup-|undone-|incoming-<yyyyMMdd-HHmmss>`, nothing above or inside it, no trailing slash, no `..`), `docker compose up -d --build` right after `cd` into a service folder, `docker logs`,
+  `docker volume inspect`. No other `rm -r` / `rm -rf`, no pipes, redirects, `;` or `$( )`; every path is a plain absolute path inside the
   folders set in Settings; `.env`, `deploy.env`, `*.env`, `data` and the phone-app folder are never moved or overwritten.
 - **Nothing changes without a click and a dialog** that lists every change. Nothing on the NAS is deleted - except older phone-app
-  APKs, and the dialog says so before you confirm.
+  APKs and the old update copies you choose on Storage, and the dialog says so before you confirm.
 - It never touches the Cloudflare tunnel, DNS, the data volumes, or UGOS's own settings. Other containers only through the Hallow NAS
   agent's own API (1.1) - each action asked first, refused for the protected ones and while the agent is read-only. The agent's admin
   token is made on this PC, kept here only DPAPI-encrypted for your Windows account, never sent (requests are HMAC-signed), and works
@@ -277,10 +331,11 @@ NAS's address or name, an account, a path, an IP, a container or a drive name:
 `app, version, updated, running, setUp, connection ("ssh" / "smb" / "none"), trusted, reachable, problem, checking, lastCheck,
 volumes, volumesFull, fullestPercent, drives, driveWarnings, driveHealthKnown, cpuPercent, memoryPercent, temperatureC, uptimeHours,
 containers, containersRunning, hallowServices, servicesDown, serviceUpdates, phoneAppUpdates, backups, backupsStale, alerts,
-updating, job, lastJobOk, agent, agentVersion, agentKeyOk, phones, containerActions, gameRunning, trayMode, look, lastCrash`
+updating, job, lastJobOk, agent, agentVersion, agentKeyOk, phones, containerActions, alertsNew, alertsMuted, storageFullSoon, fullSoonDays, gameRunning, trayMode, look, lastCrash`
 
 (1.1: `agent` = the agent answers, `phones` = how many are paired, `containerActions` = whether the agent allows them - never a
-phone's or a container's name.)
+phone's or a container's name. 1.2: `alertsNew` = open alerts not acknowledged or muted, `alertsMuted`, `storageFullSoon` = volumes /
+folders full within the agent's `SOON_DAYS`, `fullSoonDays` = the nearest, in days, or null.)
 
 ## Family pipe
 
@@ -288,14 +343,14 @@ phone's or a container's name.)
 
 | Command | Reply |
 |---|---|
-| `ping` | `ok {"app":"NAS","version":"1.1","look":"dark"}` |
+| `ping` | `ok {"app":"NAS","version":"1.2","look":"dark"}` |
 | `status` | `ok <the status.json JSON>` |
 | `check` | `ok` - looks at the NAS now (read only); `error busy updating` / `error not set up` |
-| `open [dashboard\|services\|docker\|phone\|backups\|settings\|progress]` | `ok` - brings the window up on that page |
-| `menu` / `invoke <id>` | Hallow Hub's menu (Overview, Services, Docker, Phone access, Backups, Check now, Settings) |
+| `open [dashboard\|services\|graphs\|storage\|alerts\|docker\|phone\|backups\|settings\|progress]` | `ok` - brings the window up on that page |
+| `menu` / `invoke <id>` | Hallow Hub's menu (Overview, Services, Graphs, Storage, Alerts, Docker, Phone access, Backups, Check now, Settings) |
 | `quit` | `ok`; refused with `error busy updating` while an update or rollback runs |
 
-### Notes for a Hallow Hub card (later)
+### Notes for a Hallow Hub card
 
 - Find it like the other apps: the pipe `HallowFamily.NAS.<user>` (`ping`), else `%APPDATA%\HallowNAS\status.json`.
 - A small card: a dot (green when `alerts` is 0 and `reachable`; amber for `volumesFull` / `backupsStale` / `serviceUpdates` /
@@ -303,7 +358,9 @@ phone's or a container's name.)
   (`hallowServices`, `serviceUpdates`, `fullestPercent`), and "Updating..." while `updating`.
 - Buttons: Open (`open dashboard`), Check now (`check`), and the `menu` items. Hub never starts an update - that stays a click in
   Hallow NAS with its dialog.
-- Setup / Hallow Updates can list it as `Dom428/hallow-nas` once that repo has releases.
+- 1.2: show `alertsNew` as the badge (not `alerts` - acknowledged and muted ones aren't new), and "full in N days" when
+  `storageFullSoon` > 0 (`fullSoonDays`). Extra menu items: Graphs, Storage, Alerts (`open graphs` ...).
+- Hallow Setup lists it already (`Dom428/hallow-nas`, the release zip); the card itself is Hallow Hub's to add.
 
 ## Tray mode
 
@@ -328,6 +385,9 @@ Unblock and extract the zip, then double-click `INSTALL.bat` (no admin). Uninsta
   in a temp folder, made-up phones with their own keys and a stand-in fetch - never a real Docker, NAS or network. `build.ps1` puts the
   agent's files (not its tests) into `HallowNAS.exe`; `NasTests` checks they match the folder byte for byte and installs them on the
   made-up NAS, with a stand-in agent that checks every admin signature against the token the install wrote there.
+- 1.2: `tests\AgentCrossTests.cs` runs the **real** agent (`node agent\test\pc-harness.mjs <made-up token>`: the agent's own fake
+  Docker and `/proc`, on 127.0.0.1) and checks the PC's side against it - history, storage, the threshold, acknowledge / mute, the
+  live log with `since`. Skipped (it says so) without node. `tools\agent-zip.ps1` makes the agent's release zip.
 - `HallowNAS.exe --snap <folder>` draws every screen (dark + light, 1100 and 760 px wide) from a made-up NAS in-process - nothing is
   started or sent. A bare `--snap` or an unknown flag exits at once.
 

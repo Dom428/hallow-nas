@@ -138,7 +138,7 @@ test('status: everything the phone app reads, in the contract\'s shape', async (
   const ids = s.alerts.map(a => a.id);
   assert.ok(ids.includes('drive:sdb:warning') && ids.includes('container:dns:unhealthy') && ids.includes('container:crashed:exited') && ids.includes('backup:keys:stale'), ids.join(', '));
   assert.ok(!ids.includes('container:stopped:exited'), 'stopped with exit code 0 isn\'t unexpected');
-  for (const a of s.alerts) assert.deepEqual(Object.keys(a), ['id', 'level', 'kind', 'text', 'since']);
+  for (const a of s.alerts) assert.deepEqual(Object.keys(a), ['id', 'level', 'kind', 'text', 'since', 'key', 'ack', 'muted'], '1.1 adds key, ack and muted');
 });
 
 test('logs: the last lines, with secrets masked; unknown containers and bad names', async () => {

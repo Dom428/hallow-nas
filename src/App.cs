@@ -29,14 +29,14 @@ using System.Windows.Threading;
 [assembly: AssemblyProduct("Hallow NAS")]
 [assembly: AssemblyCompany("Hallow")]
 [assembly: AssemblyDescription("Your NAS's health and the Hallow services on it")]
-[assembly: AssemblyVersion("1.1.0.0")]
-[assembly: AssemblyFileVersion("1.1.0.0")]
+[assembly: AssemblyVersion("1.2.0.0")]
+[assembly: AssemblyFileVersion("1.2.0.0")]
 
 namespace HallowNAS
 {
     public static class Program
     {
-        public const string Version = "1.1";
+        public const string Version = "1.2";
         static readonly string[] Known = { "--cmd", "--snap", "--tray" };
         [STAThread]
         public static int Main(string[] args)
@@ -120,7 +120,7 @@ namespace HallowNAS
         public AgentReading Agent;   // 1.1: the Hallow NAS agent (null = not used)
     }
 
-    public class Controller
+    public partial class Controller
     {
         public static Controller Current;
         public readonly NasSettings S; public readonly SshClient Ssh; public readonly IHttp Http; public readonly IGameCheck Games; public readonly bool SnapMode;
@@ -246,6 +246,7 @@ namespace HallowNAS
             var dv = cl.Call<AgentDevices>("GET", "/api/devices", null, out st, out err);
             if (dv != null && dv.Devices != null) a.Devices = dv.Devices.ToList();
             a.Protected = cl.Call<AgentProtected>("GET", "/api/protected", null, out st, out err);
+            ReadMore(a, cl);   // 1.2: history, storage, the alerts centre (agent 1.1)
             return a;
         }
         public List<AgentContainer> AgentContainers() { return R.Agent != null && R.Agent.Status != null && R.Agent.Status.Containers != null ? R.Agent.Status.Containers.ToList() : new List<AgentContainer>(); }
@@ -296,6 +297,7 @@ namespace HallowNAS
             AlertsNow = Alerts.From(S, r.Probe, r.Drives, r.Services, r.Backups, Now());
             if (r.Share != null && r.Share.Percent >= S.FullPercent) AlertsNow.Insert(0, new Alert { Key = "full:share", Kind = "full", Text = "The shared folder's volume is " + Math.Floor(r.Share.Percent) + "% full (" + Fmt.Size(r.Share.FreeKb * 1024) + " free)." });
             AlertsNow.AddRange(Alerts.FromAgent(S, r.Agent, r.Reached, AlertsNow));   // 1.1: the agent's alerts (containers, image updates, ...)
+            ApplyMore(r);   // 1.2: the agent's own alerts, then acknowledged / muted (never notified)
             Announce();
             Fire();
         }
@@ -624,7 +626,7 @@ namespace HallowNAS
         public string Open(string page)
         {
             var p = string.IsNullOrEmpty(page) ? "dashboard" : page;
-            if (p != "dashboard" && p != "services" && p != "backups" && p != "settings" && p != "progress" && p != "docker" && p != "phone") return "unknown page";
+            if (p != "dashboard" && p != "services" && p != "backups" && p != "settings" && p != "progress" && p != "docker" && p != "phone" && p != "graphs" && p != "storage" && p != "alerts") return "unknown page";
             if (Win == null) return "no window";
             if (p == "progress" && Job == null) p = "services";
             Win.Go(p); Win.Bring(); return null;
@@ -632,7 +634,7 @@ namespace HallowNAS
         public List<object> MenuItems()
         {
             Func<string, string, Dictionary<string, object>> it = (id, label) => new Dictionary<string, object> { { "id", id }, { "label", label } };
-            var items = new List<object> { it("dashboard", "Overview" + (AlertsNow.Count > 0 ? " (" + AlertsNow.Count + ")" : "")), it("services", "Services"), it("docker", "Docker"), it("phone", "Phone access"), it("backups", "Backups") };
+            var items = new List<object> { it("dashboard", "Overview" + (AlertsNow.Count > 0 ? " (" + AlertsNow.Count + ")" : "")), it("services", "Services"), it("graphs", "Graphs"), it("storage", "Storage"), it("alerts", "Alerts" + (NewAlerts > 0 ? " (" + NewAlerts + " new)" : "")), it("docker", "Docker"), it("phone", "Phone access"), it("backups", "Backups") };
             if (Job != null) items.Add(it("progress", Busy ? "Updating..." : "Last job"));
             items.Add(new Dictionary<string, object> { { "id", "-" } });
             items.Add(it("check", "Check now")); items.Add(it("settings", "Settings"));
@@ -642,7 +644,7 @@ namespace HallowNAS
         {
             switch (id)
             {
-                case "dashboard": case "services": case "backups": case "settings": case "progress": case "docker": case "phone": return Open(id);
+                case "dashboard": case "services": case "backups": case "settings": case "progress": case "docker": case "phone": case "graphs": case "storage": case "alerts": return Open(id);
                 case "check": return CheckCmd();
             }
             return "unknown item";
@@ -665,7 +667,8 @@ namespace HallowNAS
                 { "hallowServices", sv.Count(x => x.Installed) }, { "servicesDown", sv.Count(x => x.Down) }, { "serviceUpdates", sv.Count(x => x.UpdateAvailable) },
                 { "phoneAppUpdates", sv.Count(x => x.Phone != null && x.Phone.Newer) },
                 { "backups", r.Backups.Count(b => b.Set) }, { "backupsStale", r.Backups.Count(b => b.Stale(S.BackupStaleDays, Now())) },
-                { "alerts", AlertsNow.Count }, { "updating", Busy }, { "job", Job == null ? null : Job.Kind }, { "lastJobOk", Job == null || Job.Running || Job.Cancelled ? null : (object)!Job.Failed },
+                { "alerts", AlertsNow.Count }, { "alertsNew", NewAlerts }, { "alertsMuted", AlertsNow.Count(a => a.Muted) },
+                { "storageFullSoon", StorageFullSoon() }, { "fullSoonDays", FullSoonDays() }, { "updating", Busy }, { "job", Job == null ? null : Job.Kind }, { "lastJobOk", Job == null || Job.Running || Job.Cancelled ? null : (object)!Job.Failed },
                 { "agent", r.Agent != null && r.Agent.Reachable }, { "agentVersion", r.Agent != null && r.Agent.Reachable ? r.Agent.Version : null }, { "agentKeyOk", r.Agent != null && r.Agent.KeyOk },
                 { "phones", r.Agent != null && r.Agent.KeyOk ? (object)r.Agent.Devices.Count : null }, { "containerActions", r.Agent != null && r.Agent.Status != null ? (object)r.Agent.Status.Actions : null },
                 { "gameRunning", GameNow }, { "trayMode", TrayActive },

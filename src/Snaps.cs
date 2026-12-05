@@ -1,6 +1,7 @@
 // Hallow NAS - "--snap <folder>": every screen drawn to PNGs in dark and light, at 1100 and 760 px wide (760 = the narrowest window),
 // from a made-up NAS (Demo.cs - in-process stand-ins: nothing is started, nothing is sent, nothing is saved, no pipe).
 // 1.1: Phone access and Docker (agent installed / not / behind, read-only / actions on) and their dialogs.
+// 1.2: Graphs (24 h, 7 days, an older agent), Storage with the old copies and their dialog, Alerts (muted, healthy), the live log.
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -103,6 +104,23 @@ namespace HallowNAS
                     MakeAgent(DemoCase.Healthy, true, false, Agent.Version, out c, out w); w.Go("docker"); Save(w, dir, "docker-readonly-" + tag, wide, h); Done(w);
                     MakeAgent(DemoCase.Healthy, false, true, Agent.Version, out c, out w); w.Go("docker"); Save(w, dir, "docker-no-agent-" + tag, wide, h); Done(w);
                     MakeAgent(DemoCase.ServiceDown, true, true, Agent.Version, out c, out w); w.Go("dashboard"); Save(w, dir, "dashboard-agent-alerts-" + tag, wide, h); Done(w);
+                    // 1.2: Graphs (24 hours, 7 days, an older agent), Storage (trends, the old copies and their dialog), Alerts, the live log
+                    MakeAgent(DemoCase.Healthy, true, true, Agent.Version, out c, out w); w.Go("graphs");
+                    Save(w, dir, "graphs-" + tag, wide, h); Save(w, dir, "graphs-full-" + tag, wide, 0);
+                    c.SetRange("7d"); w.Go("graphs"); Save(w, dir, "graphs-7d-full-" + tag, wide, 0); Done(w);
+                    MakeAgent(DemoCase.Healthy, true, true, "1.0", out c, out w); w.Go("graphs"); Save(w, dir, "graphs-old-agent-" + tag, wide, h);
+                    w.Go("storage"); Save(w, dir, "storage-old-agent-" + tag, wide, h); Done(w);
+                    MakeAgent(DemoCase.DriveWarning, true, true, Agent.Version, out c, out w);
+                    c.Log.Records.Add(new UpdateRecord { Service = "places", Stamp = "20261201-140512", From = "1.2", To = "1.3", Result = "ok", Names = new List<string> { "lib" }, Backed = new List<string> { "lib" } });
+                    c.FindOldCopies(); c.OldChosen.Add("/volume1/docker/hallow-places/.hallow-nas/backup-20261115-090200"); c.OldChosen.Add("/volume1/docker/hallow-places/.hallow-nas/incoming-20261201-140512");
+                    w.Go("storage"); Save(w, dir, "storage-" + tag, wide, h); Save(w, dir, "storage-full-" + tag, wide, 0);
+                    Ask.SnapOver(w, new AskSpec { Title = "Delete 2 old copies?", Text = Controller.RemoveText(c.OldCopies.Where(x => c.OldChosen.Contains(x.Path)).ToList()), Go = "Delete", Stay = "Not now", Tone = AskTone.Danger });
+                    Save(w, dir, "dialog-remove-copies-" + tag, wide, h); Done(w);
+                    c = Demo.Make(DemoCase.DriveWarning); ((DemoHttp)c.Http).Muted = true; c.Apply(c.Read(true)); w = new MainWindow(c); c.Win = w;
+                    w.Go("alerts"); Save(w, dir, "alerts-" + tag, wide, h); Save(w, dir, "alerts-full-" + tag, wide, 0); Done(w);
+                    MakeAgent(DemoCase.Healthy, true, true, Agent.Version, out c, out w); w.Go("alerts"); Save(w, dir, "alerts-healthy-" + tag, wide, h); Done(w);
+                    MakeAgent(DemoCase.Healthy, true, true, Agent.Version, out c, out w); c.OpenLogs("media-server"); w.Go("docker"); Save(w, dir, "docker-log-" + tag, wide, h);
+                    c.Tail.Search = "GET"; w.Go("docker"); Save(w, dir, "docker-log-search-" + tag, wide, h); Done(w);
                     // drive health not readable (no sudo without a password)
                     Make(DemoCase.Healthy, out c, out w); c.R.DriveNote = Controller.DriveNote("sudo"); c.R.Drives.Clear(); c.R.DrivesKnown = false; w.Go("dashboard");
                     Save(w, dir, "dashboard-no-smart-" + tag, wide, h); Done(w);
