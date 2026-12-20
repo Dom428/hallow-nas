@@ -1,6 +1,22 @@
 # Hallow NAS - roadmap
 
-## 1.2 (this version) - with the Hallow NAS agent 1.1
+## 1.3 (this version) - with the Hallow NAS agent 1.1 (unchanged)
+- This PC's own history (src\History13.cs) in %APPDATA%\HallowNAS\graphs.json: each drive's temperature (smartctl over SSH, else the
+  agent's drives; by its name - sata1, nvme0 - never a by-id path, model or serial number) and each installed Hallow service's
+  /healthz response time in ms, or -1 when it was down. One sample per 5 minutes per series at most, 7 days, 2100 samples and 24
+  series per kind; written atomically (.tmp, then File.Replace); nothing in --snap; a broken or hand-edited file is cleaned or
+  started again. No address, account, key, password or token in it (a test checks)
+- Drive temperature graph on the Overview under Drives (the 1.2 line chart, one line per drive, the dashed warning line at 60 °C =
+  DriveInfo2.HotC, the drive list's own "hot"); Service response graph on Services under the services (one line per service, gaps
+  where it was down, "down in N checks"); a 24 hours (5-minute steps) / 7 days (hourly) switch for both; samples up to 65 minutes
+  apart (24 h) or 3 hours (7 days) joined, longer pauses a gap; "Not enough history yet" until a series has 2 samples
+- --snap: four made-up days of checks (src\Demo13.cs), graphs13-* snapshots; tests\Tests13.cs
+
+## Not verified yet (1.3, needs the real NAS)
+- Real drive names from UGOS's smartctl --scan (the stand-ins say /dev/sata1, /dev/nvme0), real response times of Places and the
+  Assist relay over the home network, the graphs with a screen reader
+
+## 1.2 - with the Hallow NAS agent 1.1
 - Agent 1.1: history ring buffers (24 h of 5-minute and 7 days of 1-hour averages: host CPU / memory / network, each running
   container's CPU / memory) in data/history.json; storage points every 3 hours for 60 days with a straight-line growth trend,
   "full around" / "threshold around" and SOON_DAYS alerts; optional shared folders (FOLDERS, measured every FOLDER_HOURS, capped);
@@ -74,7 +90,6 @@
 - Tray notifications and the Settings pickers by hand
 
 ## Next
-- Graphs for drives' temperature and the Hallow services' response times
 - Drive health inside the agent without a host task (UGOS may never allow it)
 - Hallow Hub card (see README: Notes for a Hallow Hub card - Hub's side; Hallow Setup lists NAS already)
 - Hallow Places: an `android-app` bind mount + APP_DIR like the Assist relay, so its phone-app folder is writable without root

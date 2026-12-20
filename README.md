@@ -6,6 +6,22 @@ pipe, `status.json` (counts and states only), crash reports that stay on this PC
 
 Made for a UGREEN NAS (UGOS Pro), and works with any NAS or Linux box that has SSH, `df` and Docker.
 
+## What's new in 1.3
+
+Works with the Hallow NAS agent 1.1 as before (no agent update needed).
+
+- **Drive temperature** graph on the Overview, under Drives: one line per drive (by its name on the NAS - `sata1`, `nvme0`), with a
+  dashed line at **60 °C**, where the drive list already says "hot". It comes from the temperatures Hallow NAS reads anyway
+  (smartctl over SSH, or the agent's drives without it).
+- **Service response** graph on Services: how long each Hallow service's `/healthz` took to answer, one line per service, with a gap
+  where it was down (the legend says in how many checks).
+- Both have a **24 hours / 7 days** switch (5-minute steps, or hourly), a legend with now / average / peak in words, and say
+  "Not enough history yet" until there are two checks. Checks close together are joined into a line; a longer pause (this PC was
+  off) is a gap.
+- The history is kept **on this PC only**, in `%APPDATA%\HallowNAS\graphs.json`: 7 days, at most one sample per 5 minutes per drive or
+  service, written safely (a `.tmp`, then replaced). It holds drive names, service keys, times and numbers - never an address, an
+  account, a key, a password, a drive's model or serial number. Delete it any time to start the graphs again.
+
 ## What's new in 1.2.1
 
 - **Fixed: a crash on quit.** Closing the window called Quit while WPF was still closing it, and Quit closed the window again ("Cannot ... Close ... while a Window is closing"). Quit now runs right after the close; a test closes the window the way the X does.
@@ -349,6 +365,9 @@ updating, job, lastJobOk, agent, agentVersion, agentKeyOk, phones, containerActi
 phone's or a container's name. 1.2: `alertsNew` = open alerts not acknowledged or muted, `alertsMuted`, `storageFullSoon` = volumes /
 folders full within the agent's `SOON_DAYS`, `fullSoonDays` = the nearest, in days, or null.)
 
+1.3: `graphs.json` (same folder) keeps 7 days of drive temperatures and service response times for the two graphs - drive names
+(`sata1`), service keys (`places`), times and numbers only; it is never sent anywhere and is not in `status.json` or the pipe.
+
 ## Family pipe
 
 `HallowFamily.NAS.<user>`, or `HallowNAS.exe --cmd <line>`:
@@ -400,6 +419,8 @@ Unblock and extract the zip, then double-click `INSTALL.bat` (no admin). Uninsta
 - 1.2: `tests\AgentCrossTests.cs` runs the **real** agent (`node agent\test\pc-harness.mjs <made-up token>`: the agent's own fake
   Docker and `/proc`, on 127.0.0.1) and checks the PC's side against it - history, storage, the threshold, acknowledge / mute, the
   live log with `since`. Skipped (it says so) without node. `tools\agent-zip.ps1` makes the agent's release zip.
+- 1.3: `tests\Tests13.cs` checks the graphs' history (recording, one sample per 5 minutes, the 7-day cap, down gaps, the file round
+  trip, a 1.2 folder without `graphs.json`, nothing private in the file) and draws both charts for 24 hours and 7 days.
 - `HallowNAS.exe --snap <folder>` draws every screen (dark + light, 1100 and 760 px wide) from a made-up NAS in-process - nothing is
   started or sent. A bare `--snap` or an unknown flag exits at once.
 

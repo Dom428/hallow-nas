@@ -29,14 +29,14 @@ using System.Windows.Threading;
 [assembly: AssemblyProduct("Hallow NAS")]
 [assembly: AssemblyCompany("Hallow")]
 [assembly: AssemblyDescription("Your NAS's health and the Hallow services on it")]
-[assembly: AssemblyVersion("1.2.1.0")]
-[assembly: AssemblyFileVersion("1.2.1.0")]
+[assembly: AssemblyVersion("1.3.0.0")]
+[assembly: AssemblyFileVersion("1.3.0.0")]
 
 namespace HallowNAS
 {
     public static class Program
     {
-        public const string Version = "1.2.1";
+        public const string Version = "1.3";
         static readonly string[] Known = { "--cmd", "--snap", "--tray" };
         [STAThread]
         public static int Main(string[] args)
@@ -298,6 +298,7 @@ namespace HallowNAS
             if (r.Share != null && r.Share.Percent >= S.FullPercent) AlertsNow.Insert(0, new Alert { Key = "full:share", Kind = "full", Text = "The shared folder's volume is " + Math.Floor(r.Share.Percent) + "% full (" + Fmt.Size(r.Share.FreeKb * 1024) + " free)." });
             AlertsNow.AddRange(Alerts.FromAgent(S, r.Agent, r.Reached, AlertsNow));   // 1.1: the agent's alerts (containers, image updates, ...)
             ApplyMore(r);   // 1.2: the agent's own alerts, then acknowledged / muted (never notified)
+            RecordHistory(r);   // 1.3: a sample for the drive temperature and service response graphs (History13.cs)
             Announce();
             Fire();
         }

@@ -322,6 +322,8 @@ namespace HallowNAS
                 }
                 sp.Children.Add(Card(dv));
             }
+            // 1.3: each drive's temperature over 24 hours / 7 days (Pages13.cs)
+            if (r.Reached || C.PcHist.Drives.Count > 0) sp.Children.Add(DriveTempCard());
             // containers
             if (p != null)
             {
@@ -407,6 +409,8 @@ namespace HallowNAS
                 string logs; if (C.LogsShown.TryGetValue(d.Key, out logs)) { var tb = new TextBox { Text = logs, Style = Ui.St("Code"), Height = 200, Margin = new Thickness(26, 8, 0, 0), TextWrapping = TextWrapping.NoWrap }; st.Children.Add(tb); }
                 sp.Children.Add(Card(st));
             }
+            // 1.3: each service's response time over 24 hours / 7 days, gaps where it was down (Pages13.cs)
+            if (r.Services.Any(x => x.Installed) || C.PcHist.Services.Count > 0) sp.Children.Add(ServiceResponseCard());
             // phone-app update folders
             var phones = r.Services.Where(x => x.Phone != null).ToList();
             if (phones.Count > 0)

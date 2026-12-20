@@ -175,6 +175,7 @@ namespace HallowNAS
             var ctl = new Controller(new DemoRunner(c), new DemoHttp(c) { AgentInstalled = agentInstalled, AgentActions = agentActions, AgentVersion = agentVersion }, new FakeGames(), s, true);
             ctl.Now = () => Today; ctl.LocalPhone = Phone; ctl.ScanBackup = b => Backup(b, c);
             ctl.Ssh.TrustOverride = true; ctl.TokenOverride = "made-up-snap-admin-token-0123456789abcdef0123";
+            ctl.PcHist = Demo13.History(c);   // 1.3: a few days of made-up checks for the drive temperature and service response graphs
             return ctl;
         }
     }

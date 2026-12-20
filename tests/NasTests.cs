@@ -80,7 +80,7 @@ namespace HallowNAS.Tests
             try
             {
                 Ok(Paths.TestMode && Paths.Dir == Dir && Paths.SshBin.StartsWith(Dir), "test mode is on (settings, known_hosts and the ssh stand-ins are in the temp folder)");
-                Ok(typeof(Program).Assembly.GetName().Version.ToString() == "1.2.1.0" && FileVersion() == "1.2.1.0" && Program.Version == "1.2.1", "version 1.2.1 / FileVersion 1.2.0.0");
+                Ok(typeof(Program).Assembly.GetName().Version.ToString() == "1.3.0.0" && FileVersion() == "1.3.0.0" && Program.Version == "1.3", "version 1.3 / FileVersion 1.3.0.0");
                 Safety();
                 ArgParser();
                 ParseProbe();
@@ -96,6 +96,7 @@ namespace HallowNAS.Tests
                 EndToEnd();
                 AgentTests();
                 Tests12();
+                Tests13();   // tests\Tests13.cs: the drive temperature and service response graphs
                 AgentCrossTests();
                 StatusPrivacy();
                 PipeRoundTrip();

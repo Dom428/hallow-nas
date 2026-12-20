@@ -1,6 +1,7 @@
 // Hallow NAS - where things live and the settings.
 //   %APPDATA%\HallowNAS        settings.json, known_hosts (the NAS's SSH fingerprint, only after you trust it), updates.json (the
-//                              service updates done, for rollback), status.json (counts and states only), crashes\
+//                              service updates done, for rollback), status.json (counts and states only), crashes\,
+//                              graphs.json (1.3: drive temperatures and service response times for the graphs, History13.cs)
 // Test mode: HALLOW_NAS_TESTDIR = a folder; everything goes there, ssh / scp / ssh-keyscan are taken from <testdir>\bin (stand-ins
 // the tests put there) and nothing else may be started.
 // Never stored: a password (there is no password field anywhere - Hallow NAS signs in with an SSH key only).

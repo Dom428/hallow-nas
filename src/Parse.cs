@@ -33,6 +33,7 @@ namespace HallowNAS
     {
         public string Device, Model, Health;   // Health: "PASSED" / "FAILED" / "OK" / null
         public long Reallocated = -1, Pending = -1, Uncorrectable = -1, MediaErrors = -1; public int TempC = -1, WearPercent = -1;
+        public const int HotC = 60;            // "hot" from here on - the warning temperature (1.3: also the line on the Drive temperature graph)
         public bool Failed { get { return Health == "FAILED"; } }
         public List<string> Problems
         {
@@ -45,7 +46,7 @@ namespace HallowNAS
                 if (Uncorrectable > 0) l.Add(Uncorrectable + " unreadable sector" + (Uncorrectable == 1 ? "" : "s"));
                 if (MediaErrors > 0) l.Add(MediaErrors + " media error" + (MediaErrors == 1 ? "" : "s"));
                 if (WearPercent >= 90) l.Add(WearPercent + "% of its rated wear used");
-                if (TempC >= 60) l.Add("hot (" + TempC + " °C)");
+                if (TempC >= HotC) l.Add("hot (" + TempC + " °C)");
                 return l;
             }
         }

@@ -2,6 +2,7 @@
 // from a made-up NAS (Demo.cs - in-process stand-ins: nothing is started, nothing is sent, nothing is saved, no pipe).
 // 1.1: Phone access and Docker (agent installed / not / behind, read-only / actions on) and their dialogs.
 // 1.2: Graphs (24 h, 7 days, an older agent), Storage with the old copies and their dialog, Alerts (muted, healthy), the live log.
+// 1.3: graphs13-*: Drive temperature on the Overview and Service response on Services (24 h, 7 days, hot, down, not enough history).
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -124,6 +125,16 @@ namespace HallowNAS
                     // drive health not readable (no sudo without a password)
                     Make(DemoCase.Healthy, out c, out w); c.R.DriveNote = Controller.DriveNote("sudo"); c.R.Drives.Clear(); c.R.DrivesKnown = false; w.Go("dashboard");
                     Save(w, dir, "dashboard-no-smart-" + tag, wide, h); Done(w);
+                    // 1.3: drive temperature (Overview) and service response (Services) - 24 hours, 7 days, a hot drive, a service down,
+                    // and a first day with one check only ("Not enough history yet")
+                    Make(DemoCase.Healthy, out c, out w); w.Go("dashboard"); Save(w, dir, "graphs13-dashboard-full-" + tag, wide, 0);
+                    w.Go("services"); Save(w, dir, "graphs13-services-full-" + tag, wide, 0);
+                    c.SetPcRange("7d"); w.Go("dashboard"); Save(w, dir, "graphs13-dashboard-7d-full-" + tag, wide, 0);
+                    w.Go("services"); Save(w, dir, "graphs13-services-7d-full-" + tag, wide, 0); Done(w);
+                    Make(DemoCase.DriveWarning, out c, out w); c.SetPcRange("7d"); w.Go("dashboard"); Save(w, dir, "graphs13-dashboard-hot-7d-full-" + tag, wide, 0); Done(w);
+                    Make(DemoCase.ServiceDown, out c, out w); w.Go("services"); Save(w, dir, "graphs13-services-down-full-" + tag, wide, 0); Done(w);
+                    Make(DemoCase.Healthy, out c, out w); c.PcHist = new PcHistory(null); c.PcHist.Add(c.PcHist.Drives, "sata1", c.NowMs, 36); w.Go("dashboard");
+                    Save(w, dir, "graphs13-dashboard-new-full-" + tag, wide, 0); w.Go("services"); Save(w, dir, "graphs13-services-new-full-" + tag, wide, 0); Done(w);
                 }
             }
         }

@@ -19,7 +19,7 @@ using System.Threading;
 
 namespace HallowNAS
 {
-    public class HealthResult { public bool Ok; public string Version, Error, Url; }
+    public class HealthResult { public bool Ok; public string Version, Error, Url; public long Ms = -1; }   // 1.3: Ms = how long it took to answer (the Service response graph)
     public static class Health
     {
         public static string LocalUrl(NasSettings s, ServiceDef d)
@@ -37,7 +37,7 @@ namespace HallowNAS
         {
             var r = new HealthResult { Url = url };
             if (url == null) return null;
-            int st; var body = h.Get(url, "application/json", 6000, out st);
+            int st; var sw = System.Diagnostics.Stopwatch.StartNew(); var body = h.Get(url, "application/json", 6000, out st); r.Ms = sw.ElapsedMilliseconds;
             if (st == 200 && Parse.JsonTrue(body, "ok")) { r.Ok = true; r.Version = Parse.JsonString(body, "version"); }
             else r.Error = st > 0 ? "answered " + st : "no answer";
             return r;

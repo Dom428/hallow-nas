@@ -1,4 +1,10 @@
-HALLOW NAS 1.2.1 - your NAS's health and the Hallow services on it
+HALLOW NAS 1.3 - your NAS's health and the Hallow services on it
+
+WHAT'S NEW IN 1.3
+- DRIVE TEMPERATURE: a graph on the Overview with one line per drive and a dashed line at 60 °C (where the drive list says "hot").
+- SERVICE RESPONSE: a graph on Services with how fast each Hallow service answers, and a gap where it was down.
+- Both over 24 hours or 7 days. The history stays on this PC (graphs.json in the settings folder, 7 days) and holds no address,
+  account, key, password or serial number. "Not enough history yet" until Hallow NAS has looked at the NAS twice.
 
 WHAT'S NEW IN 1.2.1
 - Fixed: closing the window could make the app crash and leave a crash report instead of quitting.
