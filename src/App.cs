@@ -29,14 +29,14 @@ using System.Windows.Threading;
 [assembly: AssemblyProduct("Hallow NAS")]
 [assembly: AssemblyCompany("Hallow")]
 [assembly: AssemblyDescription("Your NAS's health and the Hallow services on it")]
-[assembly: AssemblyVersion("1.2.0.0")]
-[assembly: AssemblyFileVersion("1.2.0.0")]
+[assembly: AssemblyVersion("1.2.1.0")]
+[assembly: AssemblyFileVersion("1.2.1.0")]
 
 namespace HallowNAS
 {
     public static class Program
     {
-        public const string Version = "1.2";
+        public const string Version = "1.2.1";
         static readonly string[] Known = { "--cmd", "--snap", "--tray" };
         [STAThread]
         public static int Main(string[] args)
@@ -681,6 +681,7 @@ namespace HallowNAS
             if (force) lastStatus = null;
             statusSoon.Stop(); statusSoon.Start();
         }
+        public Action ShutdownApp; public bool Exiting { get { return exiting; } }   // 1.2.1: tests (closing the window without ending the test run)
         public void Quit()
         {
             if (exiting) return; exiting = true;
@@ -688,7 +689,7 @@ namespace HallowNAS
             Family.Stopping = true;
             if (TrayIcon != null) TrayIcon.Dispose();
             if (Win != null) { Win.ClosingForQuit = true; Win.Close(); }
-            Application.Current.Shutdown();
+            if (ShutdownApp != null) ShutdownApp(); else Application.Current.Shutdown();
         }
 
         // ================================================================ Hallow NAS's own updates

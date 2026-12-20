@@ -6,6 +6,10 @@ pipe, `status.json` (counts and states only), crash reports that stay on this PC
 
 Made for a UGREEN NAS (UGOS Pro), and works with any NAS or Linux box that has SSH, `df` and Docker.
 
+## What's new in 1.2.1
+
+- **Fixed: a crash on quit.** Closing the window called Quit while WPF was still closing it, and Quit closed the window again ("Cannot ... Close ... while a Window is closing"). Quit now runs right after the close; a test closes the window the way the X does.
+
 ## What's new in 1.2
 
 Needs the **Hallow NAS agent 1.1** (it comes inside the app - *Phone access > Update the agent to 1.1*; see "Updating the agent").

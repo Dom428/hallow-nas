@@ -1,4 +1,7 @@
-HALLOW NAS 1.2 - your NAS's health and the Hallow services on it
+HALLOW NAS 1.2.1 - your NAS's health and the Hallow services on it
+
+WHAT'S NEW IN 1.2.1
+- Fixed: closing the window could make the app crash and leave a crash report instead of quitting.
 
 WHAT'S NEW IN 1.2  (needs the Hallow NAS agent 1.1 - Phone access > Update the agent to 1.1)
 - GRAPHS: CPU, memory, network and each container's CPU / memory over 24 hours or 7 days, kept on the NAS by the agent.

@@ -37,7 +37,7 @@ namespace HallowNAS
                 e.Cancel = true;
                 if (C.TrayActive) { Hide(); return; }
                 if (C.Busy) { Ask.Tell(this, "An update is running", "Hallow NAS is changing something on the NAS right now. Close it when the job is done, so nothing is left half-way."); return; }
-                C.Quit();
+                Dispatcher.BeginInvoke(new Action(C.Quit));   // 1.2.1: after Closing is over - Quit closes this window itself, which WPF refuses while it is closing (the crash on quit)
             };
             KeyDown += (s, e) => { if (e.Key == Key.F5) C.Refresh(true); };
         }
