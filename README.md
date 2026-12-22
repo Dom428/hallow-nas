@@ -6,6 +6,24 @@ pipe, `status.json` (counts and states only), crash reports that stay on this PC
 
 Made for a UGREEN NAS (UGOS Pro), and works with any NAS or Linux box that has SSH, `df` and Docker.
 
+## What's new in 1.4
+
+Works with the Hallow NAS agent 1.1 as before (no agent update needed) and with Hallow Places as it is (no Places update needed).
+
+- **Hallow Places' phone-app folder next to its `docker-compose.yml`**, like the Assist relay's `android-app`. Until now Places
+  served Hallow Places for Android's updates from its data volume, which belongs to root on UGOS, so *Update the NAS folder* was
+  often refused there. **Set up android-app** (Services > Phone-app update folders, after its dialog) gives it
+  `/volume1/docker/hallow-places/android-app`: Hallow NAS fills it, writes a small `docker-compose.override.yml` next to
+  `docker-compose.yml` that mounts it read-only and points Places' `APP_DIR` at it, restarts Places and checks that
+  `/app/latest.json` answers from the new folder. Only then does it switch to it - and from then on every phone-app update goes there,
+  no root needed. Phones keep the same address.
+- **Moving an existing install**: the new folder gets the APK and `latest.json` from your published copy on this PC (size and SHA-256
+  checked), or - without one - they are copied once from the old folder in the data volume. The old folder is **left exactly as it
+  was** (Services says so); if the check fails, the override is moved aside into `.hallow-nas/undone-<time>` and Places restarts on
+  its old folder. Nothing is deleted.
+- An override of **your own** is never changed: Services says which lines to add by hand (see *Hallow Places' phone-app folder*).
+- The Services page shows where Places reads its phone app from and which version it serves at `/app/latest.json`.
+
 ## What's new in 1.3
 
 Works with the Hallow NAS agent 1.1 as before (no agent update needed).
@@ -174,11 +192,35 @@ resetting its SSH keys, use *Settings > Connection > Forget the fingerprint* and
   the `docker` group (`sudo usermod -aG docker <account>`, then sign in again). Both give that account root-level power on the NAS
   through Docker - only do it for your own admin account. Without it, Hallow NAS still shows storage, drive health (if allowed) and
   each service's health page, and you can update a service by hand as its NAS-DEPLOY.md describes.
-- **Places' phone-app folder** sits inside its Docker volume, which may belong to root. If copying there says *permission denied*,
-  Hallow NAS can't write it (it never uses sudo for copies) - copy those two files by hand as before. A later Hallow Places release
-  could mount an `android-app` folder next to its `docker-compose.yml`, the way the Assist relay does (see ROADMAP).
+- **Places' phone-app folder** used to sit inside its Docker volume, which may belong to root - Hallow NAS can't write there (it
+  never uses sudo for copies). Since 1.4, *Set up android-app* on Services moves it next to its `docker-compose.yml`; see below.
 - Your own settings belong in `.env`: an update replaces `docker-compose.yml` with the release's, like the services' deploy script
   does (the dialog lists it, and the previous one stays in the backup).
+
+### Hallow Places' phone-app folder (1.4)
+
+Hallow Places' server already reads `APP_DIR` (where `/app/latest.json` and the APK come from; default `<data volume>/app`), but its
+`docker-compose.yml` doesn't pass it on. *Set up android-app* writes this `docker-compose.override.yml` next to it (Docker Compose reads
+it on its own; Places' updates - from Hallow NAS or its `deploy-nas.mjs` - replace `docker-compose.yml` but never this file):
+
+```
+services:
+  hallow-places:
+    environment:
+      APP_DIR: "/app-updates"
+    volumes:
+      - ./android-app:/app-updates:ro
+```
+
+- The `android-app` folder is made by your SSH account, so Hallow NAS can write it; Places only reads it (`:ro`; its container runs as
+  the `node` user, which can read the usual 755 / 644 permissions).
+- **If you already have a `docker-compose.override.yml`** for Places, Hallow NAS leaves it alone: add the `environment` and `volumes`
+  lines above under `hallow-places:` yourself, put `latest.json` and the APK into `android-app`, run `docker compose up -d`, then
+  *Use android-app* on Services (it checks and switches).
+- **To go back**: move `docker-compose.override.yml` out of the folder and run `docker compose up -d` - Places serves its data
+  volume's `app` folder again; set the phone-app folder back in *Settings > Services* (Find it).
+- The old folder in the data volume isn't used any more after the move; Hallow NAS leaves it as it was. Removing it needs root
+  (`sudo rm -r /volume1/@docker/volumes/hallow-places-data/_data/app` in your own SSH session) - or just keep it, it does no harm.
 
 ### No SSH?
 
@@ -342,7 +384,8 @@ ttlSeconds}`), `PUT /api/protected` (`{"names": [...]}`) and `GET /api/actions` 
 - **An allow-list for every remote command**, checked on the finished command text before ssh starts (`src\Remote.cs`): the
   read-only health probe, `smartctl` via `sudo -n`, `ls`, `cat latest.json`, `mkdir -p`, `mv`, `rmdir` (empty folders only),
   `rm -f` of one older phone-app APK, `du -sk` and `rm -rf` of exactly one old copy (1.2: `<service folder>/.hallow-nas/backup-|undone-|incoming-<yyyyMMdd-HHmmss>`, nothing above or inside it, no trailing slash, no `..`), `docker compose up -d --build` right after `cd` into a service folder, `docker logs`,
-  `docker volume inspect`. No other `rm -r` / `rm -rf`, no pipes, redirects, `;` or `$( )`; every path is a plain absolute path inside the
+  `docker volume inspect`; 1.4: `cat` of a service folder's `docker-compose.override.yml` and `cp` of `latest.json` / one APK from one phone-app folder onto
+  another's `.hallow-upload-<same name>` (moving Places to `android-app`). No other `rm -r` / `rm -rf`, no pipes, redirects, `;` or `$( )`; every path is a plain absolute path inside the
   folders set in Settings; `.env`, `deploy.env`, `*.env`, `data` and the phone-app folder are never moved or overwritten.
 - **Nothing changes without a click and a dialog** that lists every change. Nothing on the NAS is deleted - except older phone-app
   APKs and the old update copies you choose on Storage, and the dialog says so before you confirm.

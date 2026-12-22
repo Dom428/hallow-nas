@@ -12,6 +12,7 @@ namespace HallowNAS
     public class DemoRunner : IRunner
     {
         public DemoCase Case; public readonly List<string> Commands = new List<string>(); public readonly HashSet<string> Removed = new HashSet<string>();
+        public bool Mounted;   // 1.4: Places has android-app and the override (Places14.cs)
         public DemoRunner(DemoCase c) { Case = c; }
         public ProcResult Run(string exe, IList<string> args, int timeoutMs)
         {
@@ -22,6 +23,8 @@ namespace HallowNAS
             if (cmd.StartsWith("echo '##df'")) return new ProcResult { Exit = 0, Out = Demo.ProbeText(Case) };
             if (cmd.Contains("smartctl --scan")) return new ProcResult { Exit = 0, Out = "/dev/sata1 -d sat # /dev/sata1 [SAT], ATA device\n/dev/sata2 -d sat # /dev/sata2 [SAT], ATA device\n/dev/nvme0 -d nvme # /dev/nvme0, NVMe device\n" };
             if (cmd.Contains("smartctl -H")) return new ProcResult { Exit = 0, Out = Demo.SmartText(cmd, Case) };
+            // 1.4: Places' docker-compose.override.yml (only once android-app is set up - Mounted)
+            if (cmd.StartsWith("cat -- ") && cmd.Contains(Places14.Override)) return Mounted ? new ProcResult { Exit = 0, Out = Places14.OverrideText(Demo.Settings().Service("places")) } : new ProcResult { Exit = 1, Out = "cat: x: No such file or directory\n" };
             if (cmd.StartsWith("cat -- ")) return new ProcResult { Exit = 0, Out = "{\"platform\":\"android\",\"version\":\"" + (cmd.Contains("assist") ? "1.3" : Case == DemoCase.UpdateAvailable ? "1.1" : "1.2") + "\",\"file\":\"x.apk\"}" };
             // 1.2: the old copies in .hallow-nas (Storage) - made-up folder names and sizes; a deleted one is gone from the next list
             if (cmd.StartsWith("ls -1Ap") && cmd.Contains("/.hallow-nas'"))
@@ -32,6 +35,7 @@ namespace HallowNAS
             }
             if (cmd.StartsWith("du -sk -- ")) { var n = cmd.Contains("incoming") ? 412 : cmd.Contains("undone") ? 1840 : cmd.Contains("agent") ? 96 : cmd.Contains("20261115") ? 1792 : 1836; return new ProcResult { Exit = 0, Out = n * 1024 + "\t" + cmd.Substring(10).Replace(" 2>&1", "").Trim('\'') + "\n" }; }
             if (cmd.StartsWith("rm -rf -- ")) { var m = System.Text.RegularExpressions.Regex.Match(cmd, @"/([a-z]+-\d{8}-\d{6})'$"); if (m.Success) Removed.Add(m.Groups[1].Value); return new ProcResult { Exit = 0 }; }
+            if (cmd.StartsWith("ls -1Ap") && Mounted && cmd.EndsWith("/hallow-places' 2>&1")) return new ProcResult { Exit = 0, Out = ".env\n.hallow-nas/\nDockerfile\nandroid-app/\ndocker-compose.override.yml\ndocker-compose.yml\nlib/\npackage.json\npublic/\nserver.js\n" };
             if (cmd.StartsWith("ls -1Ap")) return new ProcResult { Exit = 0, Out = cmd.Contains("backup-") ? "Dockerfile\ndocker-compose.yml\nlib/\npackage.json\npublic/\nserver.js\n" : cmd.Contains("android-app") || cmd.Contains("/app'") ? "latest.json\nHallowAssist-1.3.apk\n" : ".env\n.hallow-nas/\nDockerfile\ndocker-compose.yml\nlib/\npackage.json\npublic/\nserver.js\n" };
             if (cmd.Contains("docker logs")) return new ProcResult { Exit = 0, Out = Demo.LogText };
             if (cmd.Contains("compose up")) return new ProcResult { Exit = 0, Out = " Container hallow-places  Recreated\n Container hallow-places  Started\n" };
@@ -45,6 +49,7 @@ namespace HallowNAS
         public string Get(string url, string accept, int timeoutMs, out int status)
         {
             status = 200;
+            if (url.Contains(":8091/app/latest.json")) return Case == DemoCase.UpdateAvailable ? "{\"platform\":\"android\",\"version\":\"1.1\",\"file\":\"HallowPlaces-1.1.apk\"}" : "{\"platform\":\"android\",\"version\":\"1.2\",\"file\":\"HallowPlaces-1.2.apk\"}";   // 1.4
             if (url.Contains(":8091/") || url.Contains("places.")) return "{\"ok\":true,\"app\":\"Hallow Places\",\"version\":\"1.2\"}";
             if (url.Contains(":8090/") || url.Contains("assist.")) { if (Case == DemoCase.ServiceDown) { status = -1; return null; } return "{\"ok\":true,\"app\":\"Hallow Assist relay\",\"version\":\"1.3\"}"; }
             if (url.Contains("/releases/latest")) return url.Contains("hallow-places") ? Demo.Release(Case == DemoCase.UpdateAvailable ? "v1.3" : "v1.2") : Demo.Release("v1.15.1");

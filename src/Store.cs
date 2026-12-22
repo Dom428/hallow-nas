@@ -43,6 +43,10 @@ namespace HallowNAS
         public string HealthPath = "/healthz";
         public string VersionFile = "server/package.json";   // the service's own version at a release tag (Assist's tags are the Windows app's)
         public string AppName, AppFolder = "", AppStaging = "", ApkPrefix;   // the phone app's update folder on the NAS and the local published copy
+        // 1.4: a folder next to docker-compose.yml that is mounted into the container for the phone app's updates (Places: "android-app",
+        // through a docker-compose.override.yml Hallow NAS writes - Places14.cs). null in an older settings file = the default
+        public string AppMount;
+        public string OldAppFolder = "";      // 1.4: the phone-app folder used before android-app (left on the NAS as it was; shown only)
         public bool Enabled = true;
     }
 
@@ -92,7 +96,7 @@ namespace HallowNAS
             Func<string, string> stage = rel => Paths.TestMode || string.IsNullOrEmpty(od) ? "" : Path.Combine(od, rel);
             return new List<ServiceDef> {
                 new ServiceDef { Key = "places", Name = "Hallow Places", Repo = "Dom428/hallow-places", Container = "hallow-places", NasDir = "/volume1/docker/hallow-places",
-                    Volume = "hallow-places-data", Port = 8091, AppName = "Hallow Places for Android", ApkPrefix = "HallowPlaces-",
+                    Volume = "hallow-places-data", Port = 8091, AppName = "Hallow Places for Android", ApkPrefix = "HallowPlaces-", AppMount = "android-app",
                     AppStaging = stage(@"Hallow Places for Android\for the NAS app folder") },
                 new ServiceDef { Key = "assist", Name = "Hallow Assist relay", Repo = "Dom428/hallow-assist", Container = "hallow-assist", NasDir = "/volume1/docker/hallow-assist",
                     Port = 8090, AppName = "Hallow Assist for Android", ApkPrefix = "HallowAssist-", AppFolder = "/volume1/docker/hallow-assist/android-app",
@@ -125,8 +129,10 @@ namespace HallowNAS
                 foreach (var d in DefaultServices()) if (!s.Services.Any(x => x.Key == d.Key)) s.Services.Add(d);
                 foreach (var x in s.Services)
                 {
+                    if (x.OldAppFolder == null) x.OldAppFolder = "";
                     var d = DefaultServices().FirstOrDefault(y => y.Key == x.Key);
-                    if (d == null) continue;
+                    if (d == null) { if (x.AppMount == null) x.AppMount = ""; continue; }
+                    if (x.AppMount == null) x.AppMount = d.AppMount ?? "";
                     if (string.IsNullOrEmpty(x.Name)) x.Name = d.Name; if (string.IsNullOrEmpty(x.Repo)) x.Repo = d.Repo;
                     if (string.IsNullOrEmpty(x.Container)) x.Container = d.Container; if (string.IsNullOrEmpty(x.ApkPrefix)) x.ApkPrefix = d.ApkPrefix;
                     if (string.IsNullOrEmpty(x.AppName)) x.AppName = d.AppName; if (string.IsNullOrEmpty(x.HealthPath)) x.HealthPath = d.HealthPath;

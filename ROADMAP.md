@@ -1,6 +1,26 @@
 # Hallow NAS - roadmap
 
-## 1.3 (this version) - with the Hallow NAS agent 1.1 (unchanged)
+## 1.4 (this version) - with the Hallow NAS agent 1.1 (unchanged) and Hallow Places as it is (no Places change)
+- Hallow Places' phone-app folder next to its docker-compose.yml (src\Places14.cs): `<Places folder>/android-app`, mounted read-only at
+  /app-updates with APP_DIR=/app-updates through a docker-compose.override.yml Hallow NAS writes (Places' server.js already reads
+  APP_DIR; its compose file doesn't pass it on, the override does). Places updates (Hallow NAS's and deploy-nas.mjs) never touch it
+- Set up android-app (Services, its dialog first): android-app filled from the published copy (size + SHA-256) or copied once from
+  the old folder (cp, APK first, latest.json last; none at all = refused), the override through .hallow-nas/incoming-<time>/, docker
+  compose up -d --build, /healthz and /app/latest.json must answer the new folder's version, then Settings switch (OldAppFolder kept,
+  the old folder left as it was). A failed check: the override aside into .hallow-nas/undone-<time>, Places restarted on the old
+  folder. An override of the user's own: never changed, the lines shown to add by hand ("lines" = counts as set up)
+- The status line under Hallow Places for Android: where Places reads its phone app from, the version it serves at /app/latest.json,
+  the old folder kept; Set up android-app / Use android-app; Settings' hint (no Find it once android-app is in use)
+- Allow-list: android-app is a phone-app folder; cat of a service folder's docker-compose.override.yml; cp of latest.json / one APK from
+  one phone-app folder onto another's .hallow-upload-<same name>; tests\Tests14.cs (the stand-in plays Places' APP_DIR), mount14-* snaps
+
+## Not verified yet (1.4, needs the real NAS)
+- UGOS's Docker Compose reading docker-compose.override.yml from the Docker app's project folder (the app may run compose with an
+  explicit -f; Hallow NAS runs plain `docker compose up -d --build` in the folder, which reads it), the node user (uid 1000) reading
+  files the SSH account made, whether the admin account can read the root-owned data volume at all (cp fallback), the real
+  /app/latest.json answer through the home network
+
+## 1.3 - with the Hallow NAS agent 1.1 (unchanged)
 - This PC's own history (src\History13.cs) in %APPDATA%\HallowNAS\graphs.json: each drive's temperature (smartctl over SSH, else the
   agent's drives; by its name - sata1, nvme0 - never a by-id path, model or serial number) and each installed Hallow service's
   /healthz response time in ms, or -1 when it was down. One sample per 5 minutes per series at most, 7 days, 2100 samples and 24
@@ -92,5 +112,6 @@
 ## Next
 - Drive health inside the agent without a host task (UGOS may never allow it)
 - ~~Hallow Hub card~~ - done (Hub 2.42 card; Setup lists NAS)
-- Hallow Places: an `android-app` bind mount + APP_DIR like the Assist relay, so its phone-app folder is writable without root
+- ~~Hallow Places: an `android-app` bind mount + APP_DIR like the Assist relay, so its phone-app folder is writable without root~~ -
+  done in 1.4 (through docker-compose.override.yml; Places could later ship the same lines commented out in its compose file)
 - More Hallow services as they move to the NAS

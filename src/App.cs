@@ -29,14 +29,14 @@ using System.Windows.Threading;
 [assembly: AssemblyProduct("Hallow NAS")]
 [assembly: AssemblyCompany("Hallow")]
 [assembly: AssemblyDescription("Your NAS's health and the Hallow services on it")]
-[assembly: AssemblyVersion("1.3.0.0")]
-[assembly: AssemblyFileVersion("1.3.0.0")]
+[assembly: AssemblyVersion("1.4.0.0")]
+[assembly: AssemblyFileVersion("1.4.0.0")]
 
 namespace HallowNAS
 {
     public static class Program
     {
-        public const string Version = "1.3";
+        public const string Version = "1.4";
         static readonly string[] Known = { "--cmd", "--snap", "--tray" };
         [STAThread]
         public static int Main(string[] args)
@@ -219,6 +219,7 @@ namespace HallowNAS
                     }
                     st.Phone = ps;
                 }
+                if (r.Reached && Places14.MountDir(d) != null) st.Mount = Places14.Read(Ssh, Http, S, d);   // 1.4: android-app (read only)
                 r.Services.Add(st);
             }
             foreach (var b in S.Backups) r.Backups.Add(string.IsNullOrWhiteSpace(b.Path) ? new BackupState { Def = b } : ScanBackup(b));

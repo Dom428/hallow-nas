@@ -55,6 +55,7 @@ static class FakeSsh
             if (part.StartsWith("rmdir -- ")) { var d = Map(q[0]); if (Directory.EnumerateFileSystemEntries(d).Any()) { Console.Error.WriteLine("rmdir: failed to remove '" + q[0] + "': Directory not empty"); return 1; } Directory.Delete(d, false); continue; }
             if (part.StartsWith("ls -1Ap -- "))
             {
+                if (q[0].Contains("/unreadable")) { Console.WriteLine("ls: cannot open directory '" + q[0] + "': Permission denied"); return 2; }
                 var d = Map(q[0]); if (!Directory.Exists(d)) { Console.WriteLine("ls: cannot access '" + q[0] + "': No such file or directory"); return 2; }
                 foreach (var e in Directory.GetDirectories(d).Select(Path.GetFileName).OrderBy(x => x, StringComparer.Ordinal)) Console.WriteLine(e + "/");
                 foreach (var e in Directory.GetFiles(d).Select(Path.GetFileName).OrderBy(x => x, StringComparer.Ordinal)) Console.WriteLine(e);
@@ -65,6 +66,8 @@ static class FakeSsh
             if (part.StartsWith("du -sk -- ")) { var d = Map(q[0]); if (!Directory.Exists(d)) { Console.WriteLine("du: cannot access '" + q[0] + "': No such file or directory"); return 1; } long n = 0; foreach (var f in Directory.EnumerateFiles(d, "*", SearchOption.AllDirectories)) n += new FileInfo(f).Length; Console.WriteLine(Math.Max(4, (n + 1023) / 1024) + "\t" + q[0]); continue; }
             if (part.StartsWith("rm -rf -- ")) { var d = Map(q[0]); if (d.TrimEnd('\\').Length <= Root.TrimEnd('\\').Length + 1) throw new Exception("rm -rf of the made-up NAS itself"); if (Directory.Exists(d)) Directory.Delete(d, true); continue; }
             if (part.StartsWith("rm -f -- ")) { var f = Map(q[0]); if (File.Exists(f)) File.Delete(f); continue; }
+            // 1.4: one file copied (moving the phone app into android-app); a folder named "unreadable" plays a root-owned one
+            if (part.StartsWith("cp -- ")) { var f = Map(q[0]); if (q[0].Contains("/unreadable")) { Console.Error.WriteLine("cp: cannot open '" + q[0] + "' for reading: Permission denied"); return 1; } if (!File.Exists(f)) { Console.Error.WriteLine("cp: cannot stat '" + q[0] + "': No such file or directory"); return 1; } File.Copy(f, Map(q[1]), true); continue; }
             if (part.StartsWith("mv -- "))
             {
                 var dest = q.Last(); var srcs = q.Take(q.Count - 1).ToList();
@@ -85,6 +88,9 @@ static class FakeSsh
                 // "builds" the folder: its package.json version becomes what the health stand-in answers
                 var pj = Path.Combine(cwd, "package.json"); var v = Regex.Match(File.Exists(pj) ? File.ReadAllText(pj) : "", "\"version\"\\s*:\\s*\"([^\"]+)\"").Groups[1].Value;
                 File.WriteAllText(Path.Combine(Replies, "deployed-" + Path.GetFileName(cwd) + ".txt"), v);
+                // 1.4: what Docker Compose would read with it: docker-compose.override.yml (the health stand-in serves /app/ from its APP_DIR)
+                var ov = Path.Combine(cwd, "docker-compose.override.yml"); var rec = Path.Combine(Replies, "deployed-" + Path.GetFileName(cwd) + "-override.txt");
+                if (File.Exists(ov)) File.WriteAllText(rec, File.ReadAllText(ov)); else if (File.Exists(rec)) File.Delete(rec);
                 Console.WriteLine(" Container " + Path.GetFileName(cwd) + "  Recreated\n Container " + Path.GetFileName(cwd) + "  Started");
                 cwd = null; continue;
             }

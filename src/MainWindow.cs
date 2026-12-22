@@ -430,6 +430,17 @@ namespace HallowNAS
                     }
                     else act = ps.NasProblem == null && ps.Local != null && ps.Local.Problem == null ? (UIElement)GoodChip("Up to date") : QuietChip("Not ready");
                     ph.Children.Add(Row(Ic("mobile-screen", 16, Ui.Res("Muted")), d.AppName, string.Join("\n", bits), act));
+                    // 1.4: where the service itself reads the phone app from (android-app next to its docker-compose.yml, Places14.cs)
+                    var mv = Places14.View(d, x.Mount);
+                    if (mv != null)
+                    {
+                        var mt = WrapMuted(mv.Text); if (mv.Warn) mt.Foreground = Amber; mt.Margin = new Thickness(26, 0, 0, mv.Offer ? 6 : 8); ph.Children.Add(mt);
+                        if (mv.Offer)
+                        {
+                            var key = d.Key; var mb = Ui.Ghost(mv.Button, "Moves the phone app's update folder next to docker-compose.yml (asks first)", () => { var err = C.StartMount(key); if (err != null) C.Say(err); });
+                            mb.IsEnabled = !C.Busy && C.S.SshReady; mb.HorizontalAlignment = HorizontalAlignment.Left; mb.Margin = new Thickness(26, 0, 0, 10); ph.Children.Add(mb);
+                        }
+                    }
                 }
                 sp.Children.Add(Card(ph));
             }
@@ -592,8 +603,8 @@ namespace HallowNAS
                 sv.Children.Add(FieldRow("Public address", d.PublicUrl, v => dd.PublicUrl = v.Trim().TrimEnd('/'), "Optional, e.g. https://" + d.Key + ".example.com (its /healthz is checked too)"));
                 if (!string.IsNullOrEmpty(d.AppName))
                 {
-                    var af = (Grid)FieldRow("Phone-app folder", d.AppFolder, v => dd.AppFolder = v.Trim().TrimEnd('/', '\\'), d.Key == "places" ? "Inside its data volume: Find it asks Docker where that is" : "e.g. " + d.NasDir + "/android-app");
-                    if (!string.IsNullOrEmpty(d.Volume))
+                    var af = (Grid)FieldRow("Phone-app folder", d.AppFolder, v => dd.AppFolder = v.Trim().TrimEnd('/', '\\'), Places14.MountDir(d) != null ? (Places14.InUse(d) ? d.AppMount + " next to its docker-compose.yml, mounted into the container (set up on Services)" : "Inside its data volume (Find it asks Docker where that is) - or Services > Set up " + d.AppMount + " moves it next to docker-compose.yml") : "e.g. " + d.NasDir + "/android-app");
+                    if (!string.IsNullOrEmpty(d.Volume) && !Places14.InUse(d))   // 1.4: no Find it once android-app is in use
                     {
                         var stp = (StackPanel)af.Children[1]; var tb = (TextBox)stp.Children[0]; stp.Children.RemoveAt(0);
                         var dp = new DockPanel(); var fb = Ui.Ghost("Find it", "docker volume inspect " + d.Volume + " (read only)", () => C.FindAppFolder(dd.Key)); fb.IsEnabled = S.SshReady; fb.Margin = new Thickness(8, 0, 0, 0);

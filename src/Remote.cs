@@ -12,6 +12,10 @@
 //   - 1.2: removing an old copy Hallow NAS itself made: "rm -rf -- '<service folder>/.hallow-nas/<backup|undone|incoming>-<time>'" -
 //     the ONE recursive delete, alone (never chained), only exactly two levels below a service folder, only those names; and its size
 //     ("du -sk --" the same paths, read only). Nothing else can be removed.
+//   - 1.4: <service folder>/android-app (Places14.cs) is one more phone-app folder; "cat" of a service folder's
+//     docker-compose.override.yml (read only); "cp -- '<phone-app folder>/<latest.json|APK>' '<another phone-app folder>/.hallow-upload-<same>'"
+//     (one file, no -r) for moving the phone app into android-app. The override itself arrives like an update: scp into
+//     .hallow-nas/incoming-<time>/, then mv into the service folder (and aside into .hallow-nas/undone-<time> to undo it).
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -58,6 +62,9 @@ namespace HallowNAS
             {
                 if (ValidRoot(x.NasDir)) { c.Roots.Add(x.NasDir); c.ServiceDirs.Add(x.NasDir); }
                 if (!string.IsNullOrEmpty(x.AppFolder) && x.AppFolder.StartsWith("/") && ValidRoot(x.AppFolder)) { c.Roots.Add(x.AppFolder); c.AppDirs.Add(x.AppFolder); }
+                // 1.4: the android-app folder next to the service's docker-compose.yml (Places14.cs) is a phone-app folder too
+                var md = Places14.MountDir(x);
+                if (md != null && !c.AppDirs.Contains(md)) { c.Roots.Add(md); c.AppDirs.Add(md); }
                 if (!string.IsNullOrEmpty(x.Container) && Container.IsMatch(x.Container)) c.Containers.Add(x.Container);
                 if (!string.IsNullOrEmpty(x.Volume) && Container.IsMatch(x.Volume)) c.Volumes.Add(x.Volume);
             }
@@ -116,7 +123,24 @@ namespace HallowNAS
             m = Regex.Match(part, @"^ls -1Ap -- '([^']+)' 2>&1$");
             if (m.Success) return InRoot(m.Groups[1].Value, c, false);
             m = Regex.Match(part, @"^cat -- '([^']+)'( 2>&1)?$");
-            if (m.Success) { var p = m.Groups[1].Value; var w = InRoot(p, c, true); if (w != null) return w; if (Last(p) != "latest.json" || !c.AppDirs.Contains(p.Substring(0, p.LastIndexOf('/')))) return "cat is only for a phone-app folder's latest.json"; return null; }
+            if (m.Success)
+            {
+                var p = m.Groups[1].Value; var w = InRoot(p, c, true); if (w != null) return w; var parent = p.Substring(0, p.LastIndexOf('/'));
+                if (Last(p) == Places14.Override && c.ServiceDirs.Contains(parent)) return null;   // 1.4: a service's docker-compose.override.yml (read only)
+                if (Last(p) != "latest.json" || !c.AppDirs.Contains(parent)) return "cat is only for a phone-app folder's latest.json or a service's " + Places14.Override; return null;
+            }
+            // 1.4: one file copied from one phone-app folder to another (moving to android-app): only latest.json or an APK, and only onto
+            // the other folder's .hallow-upload-<the same name> (then renamed like an upload) - never -r, never onto anything else
+            m = Regex.Match(part, @"^cp -- '([^']+)' '([^']+)'$");
+            if (m.Success)
+            {
+                var src = m.Groups[1].Value; var dst = m.Groups[2].Value;
+                var w = InRoot(src, c, true) ?? InRoot(dst, c, true); if (w != null) return w;
+                var sd = src.Substring(0, src.LastIndexOf('/')); var dd = dst.Substring(0, dst.LastIndexOf('/')); var n = Last(src);
+                if (!c.AppDirs.Contains(sd) || !c.AppDirs.Contains(dd) || sd == dd) return "cp is only from one phone-app folder to another";
+                if (!(n == "latest.json" || Apk.IsMatch(n)) || Last(dst) != ".hallow-upload-" + n) return "cp is only of latest.json or an APK, onto .hallow-upload-<the same name>";
+                return null;
+            }
             m = Regex.Match(part, @"^mkdir -p -- '([^']+)'$");
             if (m.Success) { var p = m.Groups[1].Value; var w = InRoot(p, c, false); if (w != null) return w; return null; }
             m = Regex.Match(part, @"^rmdir -- '([^']+)'$");
@@ -220,6 +244,8 @@ namespace HallowNAS
         public static string Du(string path) { return "du -sk -- " + Q(path) + " 2>&1"; }
         public static string RmOld(string path) { return "rm -rf -- " + Q(path); }
         public static string RmApk(string appDir, string apk) { return "rm -f -- " + Q(appDir + "/" + apk); }
+        public static string Cp(string fromDir, string name, string toDir) { return "cp -- " + Q(fromDir + "/" + name) + " " + Q(toDir + "/.hallow-upload-" + name); }   // 1.4
+        public static string CatOverride(string serviceDir) { return "cat -- " + Q(serviceDir + "/" + Places14.Override) + " 2>&1"; }   // 1.4
         public static string SmartScan(bool sudo) { return (sudo ? "sudo -n " : "") + "smartctl --scan 2>&1"; }
         public static string SmartDev(string dev, string type, bool sudo) { return (sudo ? "sudo -n " : "") + "smartctl -H -A -i" + (string.IsNullOrEmpty(type) ? "" : " -d " + type) + " " + dev + " 2>&1"; }
     }

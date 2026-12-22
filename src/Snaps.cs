@@ -3,6 +3,8 @@
 // 1.1: Phone access and Docker (agent installed / not / behind, read-only / actions on) and their dialogs.
 // 1.2: Graphs (24 h, 7 days, an older agent), Storage with the old copies and their dialog, Alerts (muted, healthy), the live log.
 // 1.3: graphs13-*: Drive temperature on the Overview and Service response on Services (24 h, 7 days, hot, down, not enough history).
+// 1.4: mount14-*: Hallow Places' android-app folder on Services (before, after with the old folder kept, an override of your own), its
+//      dialog, the job, Settings.
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -135,6 +137,24 @@ namespace HallowNAS
                     Make(DemoCase.ServiceDown, out c, out w); w.Go("services"); Save(w, dir, "graphs13-services-down-full-" + tag, wide, 0); Done(w);
                     Make(DemoCase.Healthy, out c, out w); c.PcHist = new PcHistory(null); c.PcHist.Add(c.PcHist.Drives, "sata1", c.NowMs, 36); w.Go("dashboard");
                     Save(w, dir, "graphs13-dashboard-new-full-" + tag, wide, 0); w.Go("services"); Save(w, dir, "graphs13-services-new-full-" + tag, wide, 0); Done(w);
+                    // 1.4: Hallow Places' android-app folder - before (in the data volume, Set up offered), the dialog, the job, after
+                    // (with the old folder kept), an override of the user's own, and Settings
+                    Make(DemoCase.UpdateAvailable, out c, out w); w.Go("services"); Save(w, dir, "mount14-services-before-full-" + tag, wide, 0);
+                    var md = c.S.Service("places");
+                    var mp = new MountPlan { Def = md, Stamp = "20261201-140512", NewDir = Places14.MountDir(md), OldDir = md.AppFolder, Source = "pc", File = "HallowPlaces-1.2.apk", Version = "1.2", NeedDir = true, WriteOverride = true };
+                    Ask.SnapOver(w, new AskSpec { Title = "Give Hallow Places the android-app folder?", Text = Places14.PlanText(mp), Go = "Set it up", Stay = "Not now", Tone = AskTone.Careful });
+                    Save(w, dir, "mount14-dialog-" + tag, wide, h); Done(w);
+                    Make(DemoCase.Healthy, out c, out w);
+                    j = Job("mount", "Setting up the android-app folder for Hallow Places", new[] { "done:Read the service's folder on the NAS:no docker-compose.override.yml yet, android-app isn't there yet", "done:Choose what goes into android-app:HallowPlaces-1.2.apk 1.2 from the published copy on this PC (SHA-256 checked)",
+                        "done:Make android-app and copy HallowPlaces-1.2.apk, then latest.json:HallowPlaces-1.2.apk and latest.json are in android-app", "done:Write docker-compose.override.yml next to docker-compose.yml:APP_DIR=/app-updates, ./android-app read-only",
+                        "done:Restart Hallow Places with it (docker compose up -d --build):the container was rebuilt", "done:Check that Hallow Places serves 1.2 from android-app:/app/latest.json answers 1.2" });
+                    j.Running = false; j.Done = true; j.Summary = "Hallow Places serves Hallow Places for Android from android-app now; Update the NAS folder writes there.";
+                    c.Job = j; w.Go("progress"); Save(w, dir, "mount14-progress-" + tag, wide, h); Done(w);
+                    c = Demo.Make(DemoCase.Healthy); ((DemoRunner)c.Ssh.R).Mounted = true; md = c.S.Service("places"); md.OldAppFolder = md.AppFolder; md.AppFolder = Places14.MountDir(md);
+                    c.Apply(c.Read(true)); w = new MainWindow(c); c.Win = w;
+                    w.Go("services"); Save(w, dir, "mount14-services-after-full-" + tag, wide, 0); w.Go("settings"); Save(w, dir, "mount14-settings-full-" + tag, wide, 0); Done(w);
+                    Make(DemoCase.Healthy, out c, out w); var ps14 = c.R.Services.First(x => x.Def.Key == "places"); ps14.Mount = new MountState { HasCompose = true, HasOverride = true, OverrideKind = "other" };
+                    w.Go("services"); Save(w, dir, "mount14-services-own-override-full-" + tag, wide, 0); Done(w);
                 }
             }
         }

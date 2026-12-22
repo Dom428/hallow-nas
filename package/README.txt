@@ -1,4 +1,12 @@
-HALLOW NAS 1.3 - your NAS's health and the Hallow services on it
+HALLOW NAS 1.4 - your NAS's health and the Hallow services on it
+
+WHAT'S NEW IN 1.4
+- HALLOW PLACES' PHONE-APP FOLDER next to its docker-compose.yml (android-app, like the Assist relay's): Services > Set up
+  android-app moves Hallow Places for Android's update folder out of Places' root-owned data volume, so "Update the NAS folder" no
+  longer needs root. It fills the folder (from your published copy, or copied once from the old folder), writes a small
+  docker-compose.override.yml (Places' updates leave it alone), restarts Places and checks /app/latest.json before switching.
+  The old folder is left as it was; if the check fails everything goes back. An override of your own is never changed.
+- No agent update and no Hallow Places update needed.
 
 WHAT'S NEW IN 1.3
 - DRIVE TEMPERATURE: a graph on the Overview with one line per drive and a dashed line at 60 °C (where the drive list says "hot").

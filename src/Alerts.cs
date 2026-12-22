@@ -11,6 +11,7 @@ namespace HallowNAS
     public class ServiceState
     {
         public ServiceDef Def; public ContainerInfo Container; public HealthResult Local, Public; public ReleaseInfo Latest; public PhoneState Phone;
+        public MountState Mount;   // 1.4: the service's own phone-app folder (android-app, Places14.cs) - null when it has none or SSH isn't there
         public bool DockerKnown;   // docker ps answered, so "no container" really means none
         public Version Running { get { return Parse.Ver(Local != null && Local.Ok ? Local.Version : Public != null && Public.Ok ? Public.Version : null); } }
         public bool HealthChecked { get { return Local != null || Public != null; } }

@@ -80,7 +80,7 @@ namespace HallowNAS.Tests
             try
             {
                 Ok(Paths.TestMode && Paths.Dir == Dir && Paths.SshBin.StartsWith(Dir), "test mode is on (settings, known_hosts and the ssh stand-ins are in the temp folder)");
-                Ok(typeof(Program).Assembly.GetName().Version.ToString() == "1.3.0.0" && FileVersion() == "1.3.0.0" && Program.Version == "1.3", "version 1.3 / FileVersion 1.3.0.0");
+                Ok(typeof(Program).Assembly.GetName().Version.ToString() == "1.4.0.0" && FileVersion() == "1.4.0.0" && Program.Version == "1.4", "version 1.4 / FileVersion 1.4.0.0");
                 Safety();
                 ArgParser();
                 ParseProbe();
@@ -97,6 +97,7 @@ namespace HallowNAS.Tests
                 AgentTests();
                 Tests12();
                 Tests13();   // tests\Tests13.cs: the drive temperature and service response graphs
+                Tests14();   // tests\Tests14.cs: Hallow Places' android-app folder (the override, moving an install, the status line)
                 AgentCrossTests();
                 StatusPrivacy();
                 PipeRoundTrip();
