@@ -91,6 +91,6 @@
 
 ## Next
 - Drive health inside the agent without a host task (UGOS may never allow it)
-- Hallow Hub card (see README: Notes for a Hallow Hub card - Hub's side; Hallow Setup lists NAS already)
+- ~~Hallow Hub card~~ - done (Hub 2.42 card; Setup lists NAS)
 - Hallow Places: an `android-app` bind mount + APP_DIR like the Assist relay, so its phone-app folder is writable without root
 - More Hallow services as they move to the NAS
