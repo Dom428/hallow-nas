@@ -80,7 +80,7 @@ namespace HallowNAS.Tests
             try
             {
                 Ok(Paths.TestMode && Paths.Dir == Dir && Paths.SshBin.StartsWith(Dir), "test mode is on (settings, known_hosts and the ssh stand-ins are in the temp folder)");
-                Ok(typeof(Program).Assembly.GetName().Version.ToString() == "1.4.0.0" && FileVersion() == "1.4.0.0" && Program.Version == "1.4", "version 1.4 / FileVersion 1.4.0.0");
+                Ok(typeof(Program).Assembly.GetName().Version.ToString() == "1.5.0.0" && FileVersion() == "1.5.0.0" && Program.Version == "1.5", "version 1.5 / FileVersion 1.5.0.0");
                 Safety();
                 ArgParser();
                 ParseProbe();

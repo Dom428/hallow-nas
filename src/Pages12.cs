@@ -72,7 +72,7 @@ namespace HallowNAS
             var range = new StackPanel { Orientation = Orientation.Horizontal };
             foreach (var r in new[] { new[] { "24h", "24 hours" }, new[] { "7d", "7 days" } })
             {
-                var key = r[0]; var b = new ToggleButton { Content = r[1], Style = Ui.St("Ghost"), IsChecked = C.HistRange == key, Margin = new Thickness(4, 0, 0, 0), Padding = new Thickness(12, 6, 12, 6) };
+                var key = r[0]; var b = new SwitchToggle { Content = r[1], Style = Ui.St("Ghost"), IsChecked = C.HistRange == key, Margin = new Thickness(4, 0, 0, 0), Padding = new Thickness(12, 6, 12, 6) };
                 b.Click += (s, e) => C.SetRange(key); AName(b, "Show " + r[1]); range.Children.Add(b);
             }
             sp.Children.Add(Header("Graphs", "The NAS and its containers over the last " + (C.HistRange == "7d" ? "7 days (hourly averages)" : "24 hours (5-minute averages)") + ", kept by the Hallow NAS agent - it looks every minute.", range));
@@ -207,7 +207,7 @@ namespace HallowNAS
                     foreach (var c in g)
                     {
                         var path = c.Path;
-                        var cb = new CheckBox { IsChecked = C.OldChosen.Contains(path), IsEnabled = !c.KeptForRollBack && !C.OldBusy, Margin = new Thickness(0, 4, 0, 4), VerticalContentAlignment = VerticalAlignment.Top };
+                        var cb = new SwitchBox { IsChecked = C.OldChosen.Contains(path), IsEnabled = !c.KeptForRollBack && !C.OldBusy, Margin = new Thickness(0, 4, 0, 4), VerticalContentAlignment = VerticalAlignment.Top };
                         var txt = new StackPanel { Margin = new Thickness(6, 0, 0, 0) };
                         txt.Children.Add(T(c.Name + (c.Kb >= 0 ? "   " + Fmt.Size(c.Kb * 1024) : ""), 12.5, "Text", FontWeights.Normal));
                         txt.Children.Add(Muted((c.Made.HasValue ? c.Made.Value.ToString("d MMM yyyy, HH:mm", CultureInfo.InvariantCulture) + "  ·  " : "") + c.KindText + (c.KeptForRollBack ? "  ·  kept for Roll back" : "")));
@@ -332,7 +332,7 @@ namespace HallowNAS
             var btns = new StackPanel { Orientation = Orientation.Horizontal };
             if (t.Stamped)
             {
-                var live = new ToggleButton { Content = t.Live ? "Live" : "Paused", Style = Ui.St("Ghost"), IsChecked = t.Live, Padding = new Thickness(12, 6, 12, 6), Margin = new Thickness(0, 0, 4, 0), ToolTip = "New lines every few seconds" };
+                var live = new SwitchToggle { Content = t.Live ? "Live" : "Paused", Style = Ui.St("Ghost"), IsChecked = t.Live, Padding = new Thickness(12, 6, 12, 6), Margin = new Thickness(0, 0, 4, 0), ToolTip = "New lines every few seconds" };
                 live.Click += (s, e) => { t.Live = !t.Live; t.Error = null; C.Fire(); }; AName(live, "Live log"); btns.Children.Add(live);
             }
             var copy = Ui.Ghost("Copy", "Copy the lines shown (the ones with your search, if any)", C.CopyLogs); copy.Margin = new Thickness(0, 0, 4, 0); btns.Children.Add(copy);

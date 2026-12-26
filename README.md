@@ -6,6 +6,10 @@ pipe, `status.json` (counts and states only), crash reports that stay on this PC
 
 Made for a UGREEN NAS (UGOS Pro), and works with any NAS or Linux box that has SSH, `df` and Docker.
 
+## What's new in 1.5
+
+- **Switches, tabs and option buttons work for screen readers and other accessibility tools** (before, they only looked switched: nothing was saved).
+
 ## What's new in 1.4
 
 Works with the Hallow NAS agent 1.1 as before (no agent update needed) and with Hallow Places as it is (no Places update needed).

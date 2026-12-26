@@ -165,7 +165,7 @@ namespace HallowNAS
             tabs.Children.Add(NavItem("backups", "Backups", null));
             if (C.Job != null) tabs.Children.Add(NavItem("progress", C.Busy ? "Updating" : "Last job", null));
             Grid.SetColumn(tabs, 1); g.Children.Add(tabs);
-            var gear = new ToggleButton { Content = "Settings", Tag = "icon", Style = Ui.St("Ghost"), Padding = new Thickness(9, 8, 9, 8), ToolTip = "Settings", IsChecked = Page == "settings", Margin = new Thickness(0, 0, 14, 0), VerticalAlignment = VerticalAlignment.Center };
+            var gear = new SwitchToggle { Content = "Settings", Tag = "icon", Style = Ui.St("Ghost"), Padding = new Thickness(9, 8, 9, 8), ToolTip = "Settings", IsChecked = Page == "settings", Margin = new Thickness(0, 0, 14, 0), VerticalAlignment = VerticalAlignment.Center };
             gear.Click += (s, e) => Go("settings"); AName(gear, "Settings");
             Grid.SetColumn(gear, 2); g.Children.Add(gear);
             return new Border { Background = Ui.Res("Bg"), Child = g };
@@ -175,7 +175,7 @@ namespace HallowNAS
             bool on = Page == page || page == "services" && Page == "progress" && C.Job == null;
             var tb = new TextBlock(); tb.Inlines.Add(new System.Windows.Documents.Run(label));
             if (count != null) tb.Inlines.Add(new System.Windows.Documents.Run("  " + count) { FontWeight = FontWeights.Normal, Foreground = Ui.Res("Muted") });
-            var b = new ToggleButton { Content = tb, Style = Ui.St("Tab"), IsChecked = on };
+            var b = new SwitchToggle { Content = tb, Style = Ui.St("Tab"), IsChecked = on };
             b.Click += (s, e) => Go(page); AName(b, label);
             return b;
         }

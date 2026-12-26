@@ -1,5 +1,8 @@
 HALLOW NAS 1.4 - your NAS's health and the Hallow services on it
 
+WHAT'S NEW IN 1.5
+- Switches, tabs and option buttons work for screen readers and other accessibility tools (before, they only looked switched: nothing was saved).
+
 WHAT'S NEW IN 1.4
 - HALLOW PLACES' PHONE-APP FOLDER next to its docker-compose.yml (android-app, like the Assist relay's): Services > Set up
   android-app moves Hallow Places for Android's update folder out of Places' root-owned data volume, so "Update the NAS folder" no

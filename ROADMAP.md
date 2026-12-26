@@ -1,6 +1,9 @@
 # Hallow NAS - roadmap
 
-## 1.4 (this version) - with the Hallow NAS agent 1.1 (unchanged) and Hallow Places as it is (no Places change)
+## 1.5 (this version)
+- Switches, tabs and option buttons work for screen readers and other accessibility tools (`Switches.cs`)
+
+## 1.4 - with the Hallow NAS agent 1.1 (unchanged) and Hallow Places as it is (no Places change)
 - Hallow Places' phone-app folder next to its docker-compose.yml (src\Places14.cs): `<Places folder>/android-app`, mounted read-only at
   /app-updates with APP_DIR=/app-updates through a docker-compose.override.yml Hallow NAS writes (Places' server.js already reads
   APP_DIR; its compose file doesn't pass it on, the override does). Places updates (Hallow NAS's and deploy-nas.mjs) never touch it

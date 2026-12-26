@@ -24,7 +24,7 @@ namespace HallowNAS
             var range = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Top };
             foreach (var r in new[] { new[] { "24h", "24 hours" }, new[] { "7d", "7 days" } })
             {
-                var key = r[0]; var b = new ToggleButton { Content = r[1], Style = Ui.St("Ghost"), IsChecked = C.PcRange == key, Margin = new Thickness(4, 0, 0, 0), Padding = new Thickness(10, 4, 10, 4), FontSize = 11.5 };
+                var key = r[0]; var b = new SwitchToggle { Content = r[1], Style = Ui.St("Ghost"), IsChecked = C.PcRange == key, Margin = new Thickness(4, 0, 0, 0), Padding = new Thickness(10, 4, 10, 4), FontSize = 11.5 };
                 b.Click += (s, e) => C.SetPcRange(key); AName(b, "Show " + r[1]); range.Children.Add(b);
             }
             return range;
