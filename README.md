@@ -6,6 +6,11 @@ pipe, `status.json` (counts and states only), crash reports that stay on this PC
 
 Made for a UGREEN NAS (UGOS Pro), and works with any NAS or Linux box that has SSH, `df` and Docker.
 
+## What's new in 1.6
+
+- **A new look**: neutral black or clean white, rounder corners, the pages as icons in a slim bar on the left (hover for the name).
+  Settings is at the bottom of the bar, and a small number on an icon says how many things need you there. Everything else works as before.
+
 ## What's new in 1.5
 
 - **Switches, tabs and option buttons work for screen readers and other accessibility tools** (before, they only looked switched: nothing was saved).

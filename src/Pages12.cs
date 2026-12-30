@@ -170,7 +170,7 @@ namespace HallowNAS
             var left = new WrapPanel(); var nm = T(name, 13, "Text", FontWeights.SemiBold); nm.Margin = new Thickness(0, 0, 8, 0); left.Children.Add(nm); left.Children.Add(QuietChip(kind));
             head.Children.Add(left); st.Children.Add(head);
             st.Children.Add(Muted(total > 0 ? Fmt.Size((long)used) + " of " + Fmt.Size((long)total) + " used  ·  " + Fmt.Size((long)(total - used)) + " free" + (kind == "Shared folder" ? " on its volume" : "") : Fmt.Size((long)used) + " used"));
-            st.Children.Add(Bar(pct, warn ? (bad ? Red : Amber) : (Brush)Accent.FillBrush));
+            st.Children.Add(Bar(pct, warn ? (bad ? Red : Amber) : Ui.Res("Muted")));
             if (it != null)
             {
                 var tr = WrapMuted(A12.Trend(it, thr, NowUtc) + (partial ? " The folder is so big that it was measured only in part." : "")); tr.Margin = new Thickness(0, 8, 0, 0);
@@ -364,7 +364,7 @@ namespace HallowNAS
             FillLog(false);
             logBox.Loaded += (s, e) => logBox.ScrollToEnd();
             if (t.Lines.Count == 0 && t.Error == null) logBox.Text = "Getting the log...";
-            return new Border { Child = st, Margin = new Thickness(22, 4, 0, 12), Padding = new Thickness(14, 12, 14, 12), CornerRadius = new CornerRadius(8), BorderBrush = Ui.Res("Line"), BorderThickness = new Thickness(1) };
+            return new Border { Child = st, Margin = new Thickness(22, 4, 0, 12), Padding = new Thickness(14, 12, 14, 12), CornerRadius = new CornerRadius(12), BorderBrush = Ui.Res("Line"), BorderThickness = new Thickness(1) };
         }
     }
 }

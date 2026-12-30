@@ -70,7 +70,7 @@ namespace HallowNAS
             var right = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(12, 0, 0, 0) };
             if (C.ContainersBusy.Contains(c.Name))
             {
-                var bi = Ic("spinner", 12, Accent.Brush); bi.Margin = new Thickness(0, 0, 6, 0); right.Children.Add(bi); right.Children.Add(Muted("Working..."));
+                var bi = Ic("spinner", 12, Ui.Res("Text")); bi.Margin = new Thickness(0, 0, 6, 0); right.Children.Add(bi); right.Children.Add(Muted("Working..."));
             }
             else
             {
@@ -86,7 +86,7 @@ namespace HallowNAS
             var head = new WrapPanel { Orientation = Orientation.Horizontal };
             var nm = T(c.Name, 12.5, "Text", c.Hallow ? FontWeights.SemiBold : FontWeights.Normal); nm.Margin = new Thickness(0, 0, 8, 2); head.Children.Add(nm);
             Action<Border> chip = b => { b.Margin = new Thickness(0, 0, 6, 2); head.Children.Add(b); };
-            if (c.Hallow) chip(AccentChip("Hallow"));
+            if (c.Hallow) chip(QuietChip("Hallow"));
             if (c.Health == "unhealthy") chip(BadChip("unhealthy"));
             if (!c.Running) chip(Unexpected(c) ? BadChip(c.State) : QuietChip(c.State));
             if (c.UpdateAvailable == true) chip(AccentChip("Update available"));
@@ -153,7 +153,7 @@ namespace HallowNAS
             Border chip = !reachable ? QuietChip(a == null ? "Not checked yet" : "Not running") : behind ? AccentChip("Update available") : !a.KeyOk ? WarnChip("Admin key") : GoodChip("Running " + a.Version);
             var head = new DockPanel { Margin = new Thickness(0, 0, 0, 8) };
             DockPanel.SetDock(chip, Dock.Right); head.Children.Add(chip);
-            var hi = Ic("server", 16, Accent.Brush); hi.Margin = new Thickness(0, 0, 10, 0); DockPanel.SetDock(hi, Dock.Left); head.Children.Add(hi);
+            var hi = Ic("server", 16, Ui.Res("Muted")); hi.Margin = new Thickness(0, 0, 10, 0); DockPanel.SetDock(hi, Dock.Left); head.Children.Add(hi);
             head.Children.Add(T("Hallow NAS agent", 15, "Text", FontWeights.SemiBold));
             st.Children.Add(head);
             var lines = new List<string>();

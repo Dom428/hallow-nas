@@ -1,6 +1,10 @@
 # Hallow NAS - roadmap
 
-## 1.5 (this version)
+## 1.6 (this version)
+- A new look (the family's Graphite): neutral black or clean white, rounder corners, the pages as icons in a slim bar on the left with
+  Settings at the bottom (`Rail.cs`), no lines or filled bars; the accent only on the main button and what needs you. No feature changed
+
+## 1.5
 - Switches, tabs and option buttons work for screen readers and other accessibility tools (`Switches.cs`)
 
 ## 1.4 - with the Hallow NAS agent 1.1 (unchanged) and Hallow Places as it is (no Places change)

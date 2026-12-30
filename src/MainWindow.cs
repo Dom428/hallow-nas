@@ -49,7 +49,7 @@ namespace HallowNAS
         {
             Ui.Prepare(this);
             var root = new DockPanel { LastChildFill = true };
-            var top = Nav(); DockPanel.SetDock(top, Dock.Top); root.Children.Add(top);
+            var rail = Nav(); DockPanel.SetDock(rail, Dock.Left); root.Children.Add(rail);
             var bar = StatusBar(); DockPanel.SetDock(bar, Dock.Bottom); root.Children.Add(bar);
             if (!string.IsNullOrEmpty(C.Message)) { var m = MessageBar(C.Message, () => C.Say(null)); DockPanel.SetDock(m, Dock.Top); root.Children.Add(m); }
             UIElement body;
@@ -88,7 +88,7 @@ namespace HallowNAS
             var x = Ui.IconBtn("x", "Dismiss", close); DockPanel.SetDock(x, Dock.Right); g.Children.Add(x);
             var ic = Ic("circle-info", 15, Accent.Brush); ic.Margin = new Thickness(0, 0, 10, 0); DockPanel.SetDock(ic, Dock.Left); g.Children.Add(ic);
             var tb = Wrap(text, "Text"); tb.VerticalAlignment = VerticalAlignment.Center; g.Children.Add(tb);
-            return new Border { Child = g, Background = Ui.Res("Panel"), Padding = new Thickness(24, 8, 16, 8) };
+            return new Border { Child = g, Background = Ui.Res("Panel"), CornerRadius = new CornerRadius(16), Padding = new Thickness(16, 6, 8, 6), Margin = new Thickness(24, 14, 24, 0) };
         }
         UIElement Header(string title, string sub, params UIElement[] right)
         {
@@ -105,21 +105,21 @@ namespace HallowNAS
         static Border Chip(string text, string fg, string bgHex, byte alpha)
         {
             var c = Pal.C(bgHex);
-            return new Border { CornerRadius = new CornerRadius(9), Padding = new Thickness(8, 2, 8, 3), Background = new SolidColorBrush(Color.FromArgb(alpha, c.R, c.G, c.B)), VerticalAlignment = VerticalAlignment.Center,
+            return new Border { CornerRadius = new CornerRadius(12), Padding = new Thickness(8, 2, 8, 3), Background = new SolidColorBrush(Color.FromArgb(alpha, c.R, c.G, c.B)), VerticalAlignment = VerticalAlignment.Center,
                 Child = new TextBlock { Text = text, FontSize = 11, FontWeight = FontWeights.SemiBold, Foreground = Pal.B(fg) } };
         }
         static Border GoodChip(string t) { return Chip(t, Look.IsLight ? "#1B7A44" : "#6ED28C", "#6ED28C", 0x26); }
         static Border BadChip(string t) { return Chip(t, "#E05A64", "#E05A64", 0x30); }
         static Border WarnChip(string t) { return Chip(t, "#FFB060", "#E0A030", 0x26); }
-        static Border QuietChip(string t) { return Chip(t, "#8F88A0", "#8F88A0", 0x22); }
-        static Border AccentChip(string t) { var c = Accent.Color; return new Border { CornerRadius = new CornerRadius(9), Padding = new Thickness(8, 2, 8, 3), Background = new SolidColorBrush(Color.FromArgb(0x2E, c.R, c.G, c.B)), VerticalAlignment = VerticalAlignment.Center, Child = new TextBlock { Text = t, FontSize = 11, FontWeight = FontWeights.SemiBold, Foreground = Accent.Brush } }; }
-        static Border Card(UIElement child) { return new Border { Background = Ui.Res("Panel"), CornerRadius = new CornerRadius(10), Padding = new Thickness(20, 14, 20, 16), Margin = new Thickness(0, 0, 0, 14), Child = child }; }
+        static Border QuietChip(string t) { return Chip(t, "#8F959F", "#8F959F", 0x22); }
+        static Border AccentChip(string t) { var c = Accent.Color; return new Border { CornerRadius = new CornerRadius(12), Padding = new Thickness(8, 2, 8, 3), Background = new SolidColorBrush(Color.FromArgb(0x2E, c.R, c.G, c.B)), VerticalAlignment = VerticalAlignment.Center, Child = new TextBlock { Text = t, FontSize = 11, FontWeight = FontWeights.SemiBold, Foreground = Accent.Brush } }; }
+        static Border Card(UIElement child) { return new Border { Background = Ui.Res("Panel"), CornerRadius = new CornerRadius(16), Padding = new Thickness(20, 14, 20, 16), Margin = new Thickness(0, 0, 0, 14), Child = child }; }
         Border Notice(string icon, Brush iconBrush, UIElement content)
         {
             var dp = new DockPanel();
             var ic = Ic(icon, 15, iconBrush); ic.VerticalAlignment = VerticalAlignment.Top; ic.Margin = new Thickness(0, 2, 12, 0); DockPanel.SetDock(ic, Dock.Left); dp.Children.Add(ic);
             dp.Children.Add(content);
-            return new Border { Child = dp, Background = Ui.Res("Panel"), CornerRadius = new CornerRadius(10), Padding = new Thickness(16, 12, 16, 14), Margin = new Thickness(0, 0, 0, 14) };
+            return new Border { Child = dp, Background = Ui.Res("Panel"), CornerRadius = new CornerRadius(16), Padding = new Thickness(16, 12, 16, 14), Margin = new Thickness(0, 0, 0, 14) };
         }
         static UIElement WithButton(UIElement text, UIElement button)
         {
@@ -143,45 +143,32 @@ namespace HallowNAS
         }
 
         // ================================================================ navigation
-        UIElement Nav()
+        // 1.6 (Graphite): the pages are icons in a bar on the left (Rail.cs) with Settings at its bottom; each page shows its own title
+        Rail Nav()
         {
-            var g = new Grid { Height = 52 };
-            g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-            g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-            g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-            var brand = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(20, 0, 14, 0), VerticalAlignment = VerticalAlignment.Center };
-            brand.Children.Add(new Image { Source = Program.AppIcon(), Width = 22, Height = 22, Margin = new Thickness(0, 0, 9, 0) });
-            brand.Children.Add(T("Hallow NAS", 14, "Text", FontWeights.SemiBold));
-            g.Children.Add(brand);
-            var tabs = new StackPanel { Orientation = Orientation.Horizontal, ClipToBounds = true };
-            tabs.Children.Add(NavItem("dashboard", "Overview", C.AlertsNow.Count > 0 ? C.AlertsNow.Count.ToString() : null));
-            var ups = C.R.Services.Count(x => x.UpdateAvailable || x.Phone != null && x.Phone.Newer);
-            tabs.Children.Add(NavItem("services", "Services", ups > 0 ? ups.ToString() : null));
-            tabs.Children.Add(NavItem("graphs", "Graphs", null));
-            tabs.Children.Add(NavItem("storage", "Storage", null));
-            tabs.Children.Add(NavItem("alerts", "Alerts", C.NewAlerts > 0 ? C.NewAlerts.ToString() : null));
-            tabs.Children.Add(NavItem("docker", "Docker", null));
-            tabs.Children.Add(NavItem("phone", "Phone", C.R.Agent != null && C.R.Agent.Reachable && C.R.Agent.Behind ? "1" : null));
-            tabs.Children.Add(NavItem("backups", "Backups", null));
-            if (C.Job != null) tabs.Children.Add(NavItem("progress", C.Busy ? "Updating" : "Last job", null));
-            Grid.SetColumn(tabs, 1); g.Children.Add(tabs);
-            var gear = new SwitchToggle { Content = "Settings", Tag = "icon", Style = Ui.St("Ghost"), Padding = new Thickness(9, 8, 9, 8), ToolTip = "Settings", IsChecked = Page == "settings", Margin = new Thickness(0, 0, 14, 0), VerticalAlignment = VerticalAlignment.Center };
-            gear.Click += (s, e) => Go("settings"); AName(gear, "Settings");
-            Grid.SetColumn(gear, 2); g.Children.Add(gear);
-            return new Border { Background = Ui.Res("Bg"), Child = g };
-        }
-        UIElement NavItem(string page, string label, string count)
-        {
-            bool on = Page == page || page == "services" && Page == "progress" && C.Job == null;
-            var tb = new TextBlock(); tb.Inlines.Add(new System.Windows.Documents.Run(label));
-            if (count != null) tb.Inlines.Add(new System.Windows.Documents.Run("  " + count) { FontWeight = FontWeights.Normal, Foreground = Ui.Res("Muted") });
-            var b = new SwitchToggle { Content = tb, Style = Ui.St("Tab"), IsChecked = on };
-            b.Click += (s, e) => Go(page); AName(b, label);
-            return b;
+            var rail = new Rail(Program.AppIcon(), "Hallow NAS " + Program.Version);
+            Action<string, string, string, string, int> page = (id, label, icon, tip, count) =>
+            {
+                var b = new RailButton(label, icon, tip) { Tag = id, Badge = RailButton.Count(count), IsChecked = Page == id };
+                b.Click += (s, e) => Go(id);
+                (id == "settings" ? rail.End : rail.Pages).Children.Add(b);
+            };
+            page("dashboard", "Overview", "gauge-high", null, C.AlertsNow.Count);
+            page("services", "Services", "layer-group", null, C.R.Services.Count(x => x.UpdateAvailable || x.Phone != null && x.Phone.Newer));
+            page("graphs", "Graphs", "chart-line", null, 0);
+            page("storage", "Storage", "hard-drive", null, 0);
+            page("alerts", "Alerts", "bell", null, C.NewAlerts);
+            page("docker", "Docker", "box-open", null, 0);
+            page("phone", "Phone", "mobile-screen", "Phone access", C.R.Agent != null && C.R.Agent.Reachable && C.R.Agent.Behind ? 1 : 0);
+            page("backups", "Backups", "box-archive", null, 0);
+            if (C.Job != null) page("progress", C.Busy ? "Updating" : "Last job", "list-check", null, 0);
+            else if (Page == "progress") rail.Pages.Children.OfType<RailButton>().First(x => (string)x.Tag == "services").IsChecked = true;
+            page("settings", "Settings", "gear", null, 0);
+            return rail;
         }
         UIElement StatusBar()
         {
-            var dp = new DockPanel { Margin = new Thickness(20, 0, 20, 0) };
+            var dp = new DockPanel { Margin = new Thickness(24, 0, 24, 0) };
             var v = Muted("v" + Program.Version + (C.TrayActive ? "  ·  tray mode" : "")); v.FontSize = 11; DockPanel.SetDock(v, Dock.Right); dp.Children.Add(v);
             var left = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
             if (C.GameNow)
@@ -191,7 +178,7 @@ namespace HallowNAS
             }
             if (C.Busy)
             {
-                var bi = Ic("spinner", 11, Accent.Brush); bi.Margin = new Thickness(0, 0, 6, 0); left.Children.Add(bi);
+                var bi = Ic("spinner", 11, Ui.Res("Text")); bi.Margin = new Thickness(0, 0, 6, 0); left.Children.Add(bi);
                 var bt = T(C.Job.Title + "...", 11, "Text", FontWeights.Normal); bt.Margin = new Thickness(0, 0, 14, 0); left.Children.Add(bt);
             }
             var bits = new List<string>();
@@ -200,7 +187,7 @@ namespace HallowNAS
             bits.Add(C.S.SshReady ? (C.R.Reached ? "SSH" : "SSH not connected") : C.S.SmbReady ? "Shared folder only" : "Not set up");
             var r = Muted(string.Join("  ·  ", bits)); r.FontSize = 11; left.Children.Add(r);
             dp.Children.Add(left);
-            return new Border { Background = Ui.Res("Panel"), Height = 28, Child = dp };
+            return new Border { Height = 32, Child = dp };
         }
 
         // ================================================================ Setup (first start)
@@ -212,7 +199,7 @@ namespace HallowNAS
             Action<string, string, string> step = (n, title, text) =>
             {
                 var dp = new DockPanel { Margin = new Thickness(0, 4, 0, 12) };
-                var num = new Border { Width = 24, Height = 24, CornerRadius = new CornerRadius(12), Background = Ui.Res("PanelHi"), VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 0, 12, 0), Child = new TextBlock { Text = n, FontSize = 12, FontWeight = FontWeights.SemiBold, Foreground = Accent.Brush, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center } };
+                var num = new Border { Width = 24, Height = 24, CornerRadius = new CornerRadius(16), Background = Ui.Res("PanelHi"), VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 0, 12, 0), Child = new TextBlock { Text = n, FontSize = 12, FontWeight = FontWeights.SemiBold, Foreground = Ui.Res("Text"), HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center } };
                 DockPanel.SetDock(num, Dock.Left); dp.Children.Add(num);
                 var st = new StackPanel(); st.Children.Add(T(title, 13, "Text", FontWeights.SemiBold)); var w = WrapMuted(text); w.Margin = new Thickness(0, 3, 0, 0); st.Children.Add(w); dp.Children.Add(st);
                 steps.Children.Add(dp);
@@ -289,7 +276,7 @@ namespace HallowNAS
                     left.Children.Add(T(v.Name, 12.5, "Text", FontWeights.SemiBold));
                     left.Children.Add(Muted(Fmt.Size(v.UsedKb * 1024) + " of " + Fmt.Size(v.SizeKb * 1024) + " used  ·  " + Fmt.Size(v.FreeKb * 1024) + " free"));
                     dp.Children.Add(left);
-                    var box = new StackPanel(); box.Children.Add(dp); box.Children.Add(Bar(v.Percent, warn ? (bad ? Red : Amber) : (Brush)Accent.FillBrush)); box.Margin = new Thickness(0, 0, 0, 6);
+                    var box = new StackPanel(); box.Children.Add(dp); box.Children.Add(Bar(v.Percent, warn ? (bad ? Red : Amber) : Ui.Res("Muted"))); box.Margin = new Thickness(0, 0, 0, 6);
                     st.Children.Add(box);
                 }
                 sp.Children.Add(Card(st));
@@ -344,7 +331,7 @@ namespace HallowNAS
             st.Children.Add(head);
             var v = T(value, 22, "Text", FontWeights.SemiBold); v.Margin = new Thickness(0, 6, 0, 0); if (warn) v.Foreground = Amber; st.Children.Add(v);
             if (sub != null) { var s = Muted(sub); s.Margin = new Thickness(0, 2, 0, 0); st.Children.Add(s); }
-            return new Border { Margin = new Thickness(0, 0, 10, 4), Padding = new Thickness(14, 12, 14, 12), CornerRadius = new CornerRadius(8), Background = Ui.Res("PanelHi"), Child = st };
+            return new Border { Margin = new Thickness(0, 0, 10, 4), Padding = new Thickness(14, 12, 14, 12), CornerRadius = new CornerRadius(12), Background = Ui.Res("PanelHi"), Child = st };
         }
         UIElement ContainerRow(ContainerInfo c)
         {
@@ -360,7 +347,7 @@ namespace HallowNAS
             var left = new StackPanel();
             var name = new StackPanel { Orientation = Orientation.Horizontal };
             name.Children.Add(T(c.Name, 12.5, "Text", c.IsHallow ? FontWeights.SemiBold : FontWeights.Normal));
-            if (c.IsHallow) { var h = AccentChip("Hallow"); h.Margin = new Thickness(8, 0, 0, 0); name.Children.Add(h); }
+            if (c.IsHallow) { var h = QuietChip("Hallow"); h.Margin = new Thickness(8, 0, 0, 0); name.Children.Add(h); }
             left.Children.Add(name); left.Children.Add(Muted(c.Image));
             dp.Children.Add(left);
             return dp;
@@ -380,7 +367,7 @@ namespace HallowNAS
                 Border chip = !x.Installed ? QuietChip(x.HealthChecked || x.DockerKnown ? "Not on the NAS" : "Unknown") : x.Down ? BadChip("Down") : x.UpdateAvailable ? AccentChip("Update available") : GoodChip("Running");
                 var head = new DockPanel { Margin = new Thickness(0, 0, 0, 8) };
                 DockPanel.SetDock(chip, Dock.Right); head.Children.Add(chip);
-                var hi = Ic("server", 16, Accent.Brush); hi.Margin = new Thickness(0, 0, 10, 0); DockPanel.SetDock(hi, Dock.Left); head.Children.Add(hi);
+                var hi = Ic("server", 16, Ui.Res("Muted")); hi.Margin = new Thickness(0, 0, 10, 0); DockPanel.SetDock(hi, Dock.Left); head.Children.Add(hi);
                 head.Children.Add(T(d.Name, 15, "Text", FontWeights.SemiBold));
                 st.Children.Add(head);
                 // facts
@@ -475,8 +462,8 @@ namespace HallowNAS
                 FrameworkElement icon;
                 if (s.State == "done") icon = Ic("circle-check", 16, Green);
                 else if (s.State == "failed") icon = Ic("circle-xmark", 16, Red);
-                else if (s.State == "running") icon = Ic("spinner", 16, Accent.Brush);
-                else icon = new Border { Width = 16, Height = 16, CornerRadius = new CornerRadius(8), BorderBrush = Ui.Res("Line"), BorderThickness = new Thickness(1.5) };
+                else if (s.State == "running") icon = Ic("spinner", 16, Ui.Res("Text"));
+                else icon = new Border { Width = 16, Height = 16, CornerRadius = new CornerRadius(12), BorderBrush = Ui.Res("Line"), BorderThickness = new Thickness(1.5) };
                 var row = Row(icon, s.Text, s.Detail, null);
                 if (s.State == "waiting") ((TextBlock)((StackPanel)row.Children[row.Children.Count - 1]).Children[0]).Foreground = Ui.Res("Muted");
                 steps.Children.Add(row);

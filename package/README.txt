@@ -1,4 +1,7 @@
-HALLOW NAS 1.4 - your NAS's health and the Hallow services on it
+HALLOW NAS 1.6 - your NAS's health and the Hallow services on it
+
+WHAT'S NEW IN 1.6
+- A new look: neutral black or clean white, rounder corners, the pages as icons in a slim bar on the left (hover for the name).
 
 WHAT'S NEW IN 1.5
 - Switches, tabs and option buttons work for screen readers and other accessibility tools (before, they only looked switched: nothing was saved).

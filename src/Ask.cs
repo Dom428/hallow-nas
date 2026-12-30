@@ -129,7 +129,7 @@ namespace HallowNAS
             Mark(v, v.Focused);
             var card = new Border
             {
-                Child = body, Background = Ui.Res("Panel"), CornerRadius = new CornerRadius(10), Padding = new Thickness(24, 20, 20, 18),
+                Child = body, Background = Ui.Res("Panel"), CornerRadius = new CornerRadius(18), Padding = new Thickness(24, 20, 20, 18),
                 MaxWidth = 460, MinWidth = 260, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center,
                 Effect = new DropShadowEffect { BlurRadius = 28, ShadowDepth = 4, Opacity = Look.IsLight ? 0.18 : 0.45, Color = Colors.Black },
             };
@@ -161,7 +161,7 @@ namespace HallowNAS
         }
         static Border Ring(AskView v, Button b)
         {
-            var r = new Border { Child = b, BorderThickness = new Thickness(2), CornerRadius = new CornerRadius(10), Padding = new Thickness(1), Margin = new Thickness(6, 4, 0, 0), BorderBrush = Brushes.Transparent };
+            var r = new Border { Child = b, BorderThickness = new Thickness(2), CornerRadius = new CornerRadius(16), Padding = new Thickness(1), Margin = new Thickness(6, 4, 0, 0), BorderBrush = Brushes.Transparent };
             v.Rings[b] = r; return r;
         }
         // the focused button gets an accent ring (keyboard users see where Enter goes)

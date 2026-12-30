@@ -79,7 +79,10 @@ namespace HallowNAS
                     j.Running = false; j.Done = true; j.Summary = "Hallow Places 1.2 is running again.";
                     c.Job = j; w.Go("progress"); Save(w, dir, "rollback-" + tag, wide, h); Done(w);
                     // backups and settings
-                    Make(DemoCase.DriveWarning, out c, out w); w.Go("backups"); Save(w, dir, "backups-" + tag, wide, h); Done(w);
+                    Make(DemoCase.DriveWarning, out c, out w); w.Go("backups"); Save(w, dir, "backups-" + tag, wide, h);
+                    // 1.6: the smallest window with every page in the bar (a job too) and a message
+                    if (wide == 760) { c.Job = j; c.Message = "Hallow NAS 1.7 is out. Settings > Check for updates installs it."; w.Go("backups"); Save(w, dir, "look16-smallest-" + look, w.MinWidth - 16, w.MinHeight - 39); }
+                    Done(w);
                     Make(DemoCase.Healthy, out c, out w); w.Go("settings"); Save(w, dir, "settings-" + tag, wide, h); Save(w, dir, "settings-full-" + tag, wide, 0); Done(w);
                     // 1.1: Phone access - the agent running (a pairing code, two phones), not installed, behind; the install dialog and job
                     MakeAgent(DemoCase.Healthy, true, true, Agent.Version, out c, out w); c.GetPairCode(); w.Go("phone");
